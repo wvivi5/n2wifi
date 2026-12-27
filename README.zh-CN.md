@@ -253,6 +253,15 @@ n2wifi switch "SiteB-5G"
 菜单项：状态 · 已保存的网络 · 扫描周边 · 切换到已保存的网络 · 加入新网络（SSID 从
 实时扫描结果里选）· 删除已保存的网络 · 备份 / 回滚 · 上次守卫结果。
 
+### 从电脑一键进入：`p3aqtz`
+
+如果手机在另一台机器的局域网/内网里，`contrib/` 里有两个启动器，装到 PATH 后
+在电脑终端直接敲 `p3aqtz` 就会 ssh 进手机并打开上面的交互菜单（局域网地址优先，
+不通自动走 frp 隧道）；带参数则直接转发给手机上的对应子命令：
+
+- `contrib/p3aqtz` —— 给 Git Bash / Linux / macOS / WSL 用（`chmod +x` 后放进 PATH）
+- `contrib/p3aqtz.cmd` —— 给 Windows 终端（CMD / PS）用（放进 PATH，例如 `%USERPROFILE%\bin`）
+
 ## 命令
 
 | 命令 | 作用 |

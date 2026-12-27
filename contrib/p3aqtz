@@ -1,0 +1,29 @@
+#!/bin/sh
+# p3aqtz -- open the n2wifi interactive menu on the Note 2 (Aji) over SSH.
+#
+#   p3aqtz             -> interactive Wi-Fi menu (Up/Down, Enter, Esc, L = zh/en)
+#   p3aqtz status ...  -> run any n2wifi subcommand remotely
+#
+# Tries the LAN address first (192.168.1.100:8022) and falls back to the
+# frp tunnel (frp.example.com:11221) when the phone is not on this network.
+
+KEY="$HOME/.ssh/id_ed25519"
+[ -f "$KEY" ] || KEY="$HOME/.ssh/id_ed25519"
+
+HOST="root@192.168.1.100"
+PORT=8022
+if ! ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no \
+       -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+       -i "$KEY" -p "$PORT" "$HOST" true >/dev/null 2>&1; then
+    HOST="root@frp.example.com"
+    PORT=11221
+fi
+
+CMD="p3aqtz"
+for a in "$@"; do
+    q=$(printf '%s' "$a" | sed "s/'/'\\\\''/g")
+    CMD="$CMD '$q'"
+done
+
+exec ssh -tt -i "$KEY" -p "$PORT" -o StrictHostKeyChecking=no \
+     -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$HOST" "$CMD"

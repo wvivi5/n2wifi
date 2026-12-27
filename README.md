@@ -275,6 +275,16 @@ Menu entries: status · saved networks · scan · switch to a saved network · j
 new network (SSID picked from a fresh scan) · delete a saved network · backups /
 revert · last guard result.
 
+### One-word launcher from a computer
+
+If the device is on another machine on the LAN (or behind frp), `contrib/` holds
+two launchers: put one on your PATH and typing `p3aqtz` on the computer opens the
+interactive menu over ssh (LAN address first, frp tunnel as fallback). Extra
+arguments are forwarded to the matching subcommand on the device.
+
+- `contrib/p3aqtz` — for Git Bash / Linux / macOS / WSL (`chmod +x`, on PATH)
+- `contrib/p3aqtz.cmd` — for Windows terminals (CMD / PS) (on PATH, e.g. `%USERPROFILE%\bin`)
+
 ## Commands
 
 | Command | What it does |
