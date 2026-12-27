@@ -1,9 +1,45 @@
 # n2wifi
 
-**不开屏，从命令行管理 WiFi —— 扫描、添加、切换、回滚，全程不用碰屏幕。**
-同一个文件，同时支持 **Android**、**NetworkManager** 发行版和纯 **wpa_supplicant** 系统。
+**无头 Wi-Fi 管理器：扫网、选网、连网、切网、回滚 —— 全程不用碰屏幕。**
 
-[English](README.md)
+单文件，一份代码同时驱动 **Android**（chroot / 终端，免屏幕、免 APK）、**NetworkManager**
+发行版和纯 **wpa_supplicant** 系统。自带**全屏中英双语交互菜单**，也能从电脑一条命令直接呼出。
+
+`版本 2.4.1` · `Python 3.6+ / 只用标准库` · `MIT` · [English](README.md)
+
+---
+
+## 它能帮你做什么
+
+| 你会遇到 | 它怎么处理 |
+|---|---|
+| 手机没屏幕、屏幕碎了、只能 ssh | 终端里敲 `n2wifi` 进菜单：↑↓ 选网 → 回车 → 输密码 → 回车就连上 |
+| MIUI 上 `wpa_cli` 全部超时 | 不走 `wpa_supplicant` 控制口，直接改系统自己的 `WifiConfigStore.xml` |
+| 切错网络就永远失联 | `join` / `switch` 自带脱离会话的守卫：先自救，不行才回滚到切换前的配置 |
+| 不想背子命令 | 交互菜单包办全部操作；脚本和自动化里照样能用子命令 |
+| 想在电脑上点一下 | `contrib/` 启动器：电脑终端敲 `n2wifi` → ssh 进手机并打开菜单 |
+| 换一台 Linux 机器又得学另一套工具 | 同一套命令自动适配 Android / NetworkManager / wpa_supplicant |
+
+```
+$ n2wifi                        # 不带参数：交互菜单（等同 n2wifi --menu）
+  n2wifi 2.4.1 — Wi-Fi 管理
+  当前：HomeWiFi_5G    IP：192.168.1.100
+
+  > 查看状态（SSID / 信号 / 频段 / IP）
+    已保存的网络
+    扫描周边 AP（上下选择并连接）
+    切换到已保存的网络（免密码）
+    加入新网络（选 SSID 或手动输入）
+    删除已保存的网络
+    备份 / 回滚
+    上次切换守卫结果
+    语言：中文 → English
+    退出
+
+  ↑/↓ 移动   Enter 确定   Esc 返回   L 中/英
+```
+
+命令行一样直观：
 
 ```
 $ n2wifi scan
@@ -40,6 +76,16 @@ $ n2wifi scan
 否则就退到 `wpa_cli` / `wpa_supplicant.conf`。你不用再记三套工具链，
 `scan` / `list` / `add` / `join` / `switch` / `del` / `revert` 一套到底。
 
+## 三种用法
+
+1. **交互菜单（最省事）** —— 终端里直接敲 `n2wifi`（或 `n2wifi --menu`）。
+   ↑/↓ 移动、Enter 确定、Esc 返回、`L` 切换中英文，只有输 Wi-Fi 密码时才需要打字。
+   适合手机终端、ssh 会话，以及从电脑经 `contrib/` 启动器一键进入。
+2. **命令行 / 脚本** —— `n2wifi scan`、`n2wifi join "SSID" "密码"`、`n2wifi ip` 等，
+   输出中英可选（`--lang`），退出码 `0` / `1` / `2`，可直接写进自动化。
+3. **从电脑一键进入** —— 手机在局域网或隧道另一头时，电脑终端敲 `n2wifi` 直接打开手机上的菜单
+   （详见下方「从电脑一键进入」）。
+
 ## 三种后端
 
 | 标识 | 平台 | 配置存储 | `apply` 代价 |
@@ -53,23 +99,31 @@ $ n2wifi scan
 
 ## 功能
 
-- `scan` —— 扫周边 AP：信号 / 频段 / 信道 / 加密，并标出 `[当前]` / `[已保存]`
+- **全屏交互菜单** —— 终端里不带参数运行即进入；↑/↓ 移动、Enter 确定、Esc 返回、`L` 切中英文
+- **扫描列表就是选网列表** —— 每行显示 SSID、信号、频段、加密，并标出 `[当前]` / `[已保存]` / `[开放]`；
+  选中 → 密码页 / 免密码 → 回车直接连
+- **扫描结果缓存 30 秒** —— 反复进出列表不重复 `iw scan`；列表底部「↻ 重新扫描（忽略缓存）」立刻刷新
+- **密码页可取消** —— 选「输入密码…」或「← 取消，返回上一页」；密码不回显，Ctrl-C 也能退回
+- **中文 SSID 正常显示** —— 自动解码 `iw` 输出里的 `\xNN` 转义，不再是一串 `\xe7\x9f\xb3`
+- `scan` —— 扫周边 AP：信号 / 频段 / 信道 / 加密，同名合并取最强，标出 `[当前]` / `[已保存]`
 - `list` / `status` / `ip` —— 存了哪些、现在连哪个、给脚本用的纯 IP 输出
 - `add` / `join` / `switch` / `del` —— 只写入 / 写入并立即切换 / 切到已保存的（免密码） / 删除
 - `backend` —— 显示检测到哪个后端、用哪个配置文件、哪块网卡
 - **安全写入** —— 原子替换 + 提交前自检 + 每次写入都自动备份 + `revert` 回滚
-- **切坏了不会失联** —— `join` 前先放一个脱离会话的守卫，切完没网就按三级阶梯自救：
+- **切坏了不会失联** —— `join` / `switch` 前先放一个脱离会话的守卫，切完没网就按三级阶梯自救：
   后端自己回连 → 重启射频让系统自己挑 → 才回滚配置（`--strict` / `--check` / `--timeout` / `--bounce-wait` 可调）
 - **不手写格式（Android）** —— 新条目从系统自己写的 `<Network>` 块克隆，Android 版本间的字段差异不会把你的网络悄悄丢掉
 - **Android 上全程不碰 `wpa_supplicant`** —— 改配置时链路一直在跑
+- **精简 chroot 也能用** —— 缺 `iw` / `ip` 时自动走 `/proc/1/root/system/bin/…`；网卡优先 `wlan0`，跳过 `p2p0`
 - **没有隐藏依赖** —— 有 `iw` 就用 `iw`，没有就自动改用 `nmcli`
-- 单文件、只用标准库、中英文输出（`--lang en|zh`）
+- 单文件、只用标准库、中英文输出（`--lang en|zh`，无 locale 的裸 ssh 默认中文）
+- 电脑端一键启动器（`contrib/`），Windows / Git Bash / Linux / macOS / WSL 都有
 
-## 可用的系统
+## 支持的系统
 
 | | |
 |---|---|
-| **实测通过（Android）** | 小米 Note 2（`scorpio`），Android 8.0 / MIUI 9，配置存储 `/data/misc/wifi/WifiConfigStore.xml` |
+| **实测通过（Android）** | 小米 Note 2（`scorpio`），Android 8.0 / MIUI 9，配置存储 `/data/misc/wifi/WifiConfigStore.xml`。交互菜单全流程、扫描选网、密码页取消、缓存、守卫均真机验证 |
 | **实测通过（NM）** | 红米 Note 4X 上的 postmarketOS（musl，NM 1.4x）：`backend`、`list`、`status`、`ip`、`scan`（无 iw，走 nmcli 兜底）、`add`、`del`、`backups`、`revert` |
 | **实测通过（wpa）** | Debian 主机 + 造的 `wpa_supplicant.conf`：`list`、`add`、`del`、`backups`、`revert` |
 | **预期可用** | Android 7.0 ~ 10（配置存储的位置和格式都一样）；任何带 NetworkManager ≥1.10 或 wpa_supplicant ≥2.6 的发行版 |
@@ -81,15 +135,53 @@ $ n2wifi scan
 - **root**（uid 0）—— 要写系统配置，Android 上还要能杀 `system_server`
 - **Python 3.6+**（只用标准库）
 - 三者之一：`nmcli` + 运行中的 NetworkManager、`wpa_cli`/`wpa_supplicant.conf`、或 `iw`
-  （`nm` 后端上 `iw` 是可选的，扫描会退回 `nmcli`）
+  （`nm` 后端上 `iw` 是可选的，扫描会退回 `nmcli`；Android chroot 里没有 `iw` 时会用 `/system/bin/iw`）
 - `/proc` 已挂载
+- 交互菜单还需要一个终端（tty）；纯脚本环境请用子命令
 
 没有 WiFi 硬件也能用：`add` / `del` 不需要网卡，只有 `scan` / `status` 需要。
 自动探测选错网卡时用 `N2WIFI_IFACE=wlp3s0` 指定。
 
+### 回归测试（仓库自带，不联网、不改系统）
+
+| 脚本 | 验证什么 |
+|---|---|
+| `tests/guard_offline_test.py` | 用替身驱动 `guard_run()` 全部分支，含真实的 `do_rollback()` 序列 |
+| `tests/snapshot_test.py` | 真实文件 I/O 的 `snapshot_config()` / `restore_snapshot()`（android + wpa） |
+| `tests/switch_test.py` | `switch` 离线行为：未保存的 SSID 被拒绝、已连同一网络不操作等 |
+| `tests/install_deps_test.sh` | 桩包管理器验证 `install.sh` 选对包管理器、失败时换下一个 |
+| `tests/bounce_live.py` | 真机重启射频的实地检查（需脱离 ssh 会话运行） |
+
+```sh
+python3 tests/guard_offline_test.py
+python3 tests/snapshot_test.py
+python3 tests/switch_test.py
+sh tests/install_deps_test.sh
+```
+
 ## 安装
 
-一条命令（root 下执行；**缺 python3 会自己装**）：
+### 最快：下载 Release 整包（当前 2.4.1）
+
+```sh
+curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.4.1.tar.gz | tar xz
+cd n2wifi-2.4.1 && ./install.sh
+```
+
+Release 里另附 `.zip`、单独的程序文件 `n2wifi`、`sync_wifi.sh` 和 `SHA256SUMS`。
+脚本里想自动取最新版本号：
+
+```sh
+V=$(curl -fsSL https://api.github.com/repos/wvivi5/n2wifi/releases/latest \
+    | grep -m1 '"tag_name"' | cut -d'"' -f4 | sed 's/^v//')
+curl -fL "https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-${V}.tar.gz" | tar xz
+cd "n2wifi-${V}" && ./install.sh
+```
+
+只想要程序本体、连 `install.sh` 都不想跑：下载 Release 里的 `n2wifi` 单文件，
+`chmod 755` 后放进 `PATH` 即可（它在哪儿都能独立运行）。
+
+### 一条命令（root 下执行；缺 python3 会自己装）
 
 ```sh
 curl -fsSL https://codeload.github.com/wvivi5/n2wifi/tar.gz/refs/heads/main \
@@ -99,26 +191,13 @@ curl -fsSL https://codeload.github.com/wvivi5/n2wifi/tar.gz/refs/heads/main \
 `n2wifi` 本体是一个文件，但装它需要 python3。目标机上没有的话，`install.sh`
 会自己用这台机器已有的包管理器装上（`apk` / `apt` / `dnf` / `yum` / `pacman` /
 `zypper` / `xbps` / `opkg` 全认），装完继续，不会中途让你去手动补依赖。
-不想让它动系统包就加 `--no-deps`（或 `N2WIFI_NO_DEPS=1`），它会停下来告诉你
-该敲哪条命令。
+不想让它动系统包就加 `--no-deps`（或 `N2WIFI_NO_DEPS=1`），它会停下来告诉你该敲哪条命令。
 
 ### 0. 直接从 GitHub 装（手上没有仓库副本）
 
 `n2wifi` 只有一个文件，但**不建议**用 `raw.githubusercontent.com` 那行 curl ——
 这个域名在国内经常被 RST（`curl: (35) Recv failure: Connection reset by peer`），
 而且它只解析出 IPv6 的时候更会直接失败。用下面几条中的任意一条：
-
-**0a. 下 release 里的包（不依赖 git，也不碰 raw 域名）**
-
-[Releases](https://github.com/wvivi5/n2wifi/releases/latest) 上有整包和单文件，
-最省事的是整包，解压就能装：
-
-```sh
-curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.4.tar.gz | tar xz
-cd n2wifi-2.1.4 && ./install.sh
-```
-
-只要工具本身、连 `install.sh` 都不想跑的话，就下那个单独的 `n2wifi` 文件丢进 `PATH` 即可。
 
 **A. 有 `git`（推荐，一次 clone 之后还能 `git pull` 升级）**
 
@@ -135,7 +214,7 @@ layer` / `fatal: expected flush after ref listing`），这是网络层的问题
 git -c http.version=HTTP/1.1 clone --depth 1 https://github.com/wvivi5/n2wifi.git
 ```
 
-还不行就直接走下面的 B（tarball 只有 47 KB）。
+还不行就直接走下面的 B。
 
 > `sudo` 本身坏掉的时候（`/etc/sudo.conf is owned by uid ...`，常见于用 tar 解压
 > 覆盖过系统目录的机器）就别修 sudo 了 —— root 登录后直接 `./install.sh`。
@@ -164,17 +243,18 @@ n2wifi --version && n2wifi backend
 > 如果你那边 `raw.githubusercontent.com` 恰好能通，也可以直接拿单文件：
 > `sudo curl -4 -fsSL -o /usr/local/bin/n2wifi https://raw.githubusercontent.com/wvivi5/n2wifi/main/n2wifi && sudo chmod 755 /usr/local/bin/n2wifi`
 
-### A. 装在本机（已经有仓库副本：git clone 或解压 zip 之后）
+### A. 装在当前机器（已经有仓库副本：git clone 或解压 zip 之后）
 
 ```sh
 sudo ./install.sh          # 装到 /usr/local/bin/n2wifi，并打印检测到的后端
 ```
 
-或者手动：
+`install.sh` 默认装到 `/usr/local/bin/n2wifi`（可用 `DEST=... ./install.sh` 换路径），
+安装完会打印版本号和检测到的后端。或者手动：
 
 ```sh
 sudo install -m 755 n2wifi /usr/local/bin/n2wifi
-n2wifi backend             # 看看它识别成了什么
+n2wifi backend           # 看看它识别成了什么
 ```
 
 ### B. 走 ssh（手机已经连着 WiFi）
@@ -220,6 +300,7 @@ Windows 一条命令：
 
 ```sh
 n2wifi backend                   # 先看检测到哪个后端 / 哪个配置文件 / 哪块网卡
+n2wifi status                    # 现在连的谁、信号多强、IP 多少
 n2wifi scan                      # 周边有什么
 n2wifi add "SiteB-5G" "password" # 先存进去（不影响当前连接）
 n2wifi apply                     # 让后端用它
@@ -237,6 +318,9 @@ n2wifi join "SiteB-5G" "password"
 n2wifi switch "SiteB-5G"
 ```
 
+连手机一起算：手机已经连着 WiFi 时，在电脑上 `ssh -p 8022 root@手机IP`，
+进去敲 `n2wifi` 就是全屏菜单，全程上下回车 + 一次密码。
+
 重启之后机器会自己连回来 —— 因为写的是系统自己的配置存储，开机不需要任何注入。
 
 ## 交互菜单
@@ -244,39 +328,51 @@ n2wifi switch "SiteB-5G"
 在终端里**不带参数**运行 `n2wifi`（或 `n2wifi --menu`）进入全屏菜单，不用记子命令：
 
 - **↑ / ↓** 移动光标，**Enter** 确定，**Esc** 返回（在主菜单按 Esc 直接退出）
-- **L** 当场切换 中文 / English 界面
+- **L** 当场切换 中文 / English 界面（也可以选主菜单最后一项「语言」）
 - 全程上下回车选择，只有输 Wi-Fi 密码时才需要打字（不回显）
-- 扫描结果缓存 30 秒：反复进出选网列表不会重复扫描；列表末尾有「↻ 重新扫描（忽略缓存）」可立即重扫
+- 需要终端（tty）；纯脚本环境请直接用子命令
 
-`n2wifi` 是 `n2wifi` 的快捷方式（`./install.sh` 会建在程序旁边），行为完全一样；
-不带参数运行就是打开菜单。
+菜单项：
 
-菜单项：状态 · 已保存的网络 · 扫描周边 AP（上下选择并连接）· 切换到已保存的网络 ·
-加入新网络（选 SSID 或手动输入）· 删除已保存的网络 · 备份 / 回滚 · 上次守卫结果。
+`查看状态` · `已保存的网络` · `扫描周边 AP（上下选择并连接）` · `切换到已保存的网络（免密码）` ·
+`加入新网络（选 SSID 或手动输入）` · `删除已保存的网络` · `备份 / 回滚` · `上次切换守卫结果` ·
+`语言` · `退出`
 
-**扫描并连接**：选「扫描周边 AP」后进入实时扫描结果列表（信号 / 频段 / 加密 / 当前·已保存·开放
-标记都在同一行），↑/↓ 选中要连的网络，回车后输入密码、再回车即开始连接：
+### 扫描并连接
+
+选「扫描周边 AP」后直接进入扫描结果列表（信号 / 频段 / 加密 / `当前`·`已保存`·`开放`
+标记都在同一行），**↑/↓ 选中网络 → 回车**，接下来按网络类型分流：
 
 - 已保存的网络：免密码，直接切换
 - 开放网络：自动识别，不询问密码
-- 新网络：先进入密码页，可上下选「输入密码…」或「← 取消，返回上一页」；密码不回显，输完回车才连接
-- 手动输入 SSID 时，密码直接回车表示开放网络
+- 新网络：进入密码页，先上下选「输入密码…」或「← 取消，返回上一页」；
+  选前者后输入密码（不回显），回车才开始连接；取消或 Esc 回到选网列表，扫描结果还在
+- 选「加入新网络」时还可以选「手动输入 SSID…」，密码直接回车表示开放网络
 
-（中文 SSID 以前在 `iw` 输出里是 `\xe7\x9f\xb3` 这类转义，现在会正确显示为原文。）
+**扫描结果缓存 30 秒**：进入列表扫一次后，30 秒内再次进入或从密码页返回，直接复用结果，
+不再重复调用 `iw scan`（手机上实测二次进入约 0.16 秒）。
+想立刻刷新就在列表底部选 **「↻ 重新扫描（忽略缓存）」**。
 
-### 从电脑一键进入：`n2wifi`
+中文 SSID 以前在 `iw` 输出里是 `\xe7\x9f\xb3` 这类转义，现在会正确显示为原文。
+
+### 从电脑一键进入
 
 如果手机在另一台机器的局域网/内网里，`contrib/` 里有两个启动器，装到 PATH 后
 在电脑终端直接敲 `n2wifi` 就会 ssh 进手机并打开上面的交互菜单（局域网地址优先，
-不通自动走 frp 隧道）；带参数则直接转发给手机上的对应子命令：
+不通自动走 frp 隧道）；带参数则直接转发给手机上的对应子命令（如 `n2wifi scan`、
+`n2wifi status`）：
 
 - `contrib/n2wifi` —— 给 Git Bash / Linux / macOS / WSL 用（`chmod +x` 后放进 PATH）
 - `contrib/n2wifi.cmd` —— 给 Windows 终端（CMD / PS）用（放进 PATH，例如 `%USERPROFILE%\bin`）
 
-## 命令
+两个脚本顶部写死了默认值：局域网 `192.168.1.100:8022`、隧道回落 `frp.example.com:11221`、
+密钥 `~/.ssh/id_ed25519`。换成你自己的设备，改文件开头那几行变量即可。
+
+## 命令参考
 
 | 命令 | 作用 |
 |---|---|
+| `n2wifi` / `n2wifi --menu` | 交互菜单（需要 tty） |
 | `n2wifi backend` | 显示检测到的后端、用的配置文件、网卡，以及判断依据 |
 | `n2wifi list` | 列出已保存的网络，标出当前连的那个 |
 | `n2wifi status` | 当前 SSID / 信号 / 频段 / IP + 已保存列表 |
@@ -289,12 +385,25 @@ n2wifi switch "SiteB-5G"
 | `n2wifi switch <SSID>` | 切到**已保存**的网络，不用再输密码；同一套自救/回滚 |
 | `n2wifi del <SSID>` | 删除某个已保存网络（需要 `apply` 才生效） |
 | `n2wifi apply` | 让后端重新加载配置（代价见上面的后端表） |
-| `n2wifi guard` | 上一次 `join` 的守卫判了什么、为什么 |
+| `n2wifi guard` | 上一次 `join`/`switch` 的守卫判了什么、为什么 |
 | `n2wifi backups` | 列出自动备份 |
 | `n2wifi revert [文件]` | 用备份恢复（默认最新），之后 `apply` |
-| `--lang en\|zh` | 输出语言（默认看 `LANG`，都没有就用英文） |
+| `--lang en\|zh` | 输出语言。不给时依次看 `N2WIFI_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG`；完全没有 locale（裸 ssh root 会话）时默认**中文**，其他 locale 为英文 |
+| `-h` / `--help`、`-V` / `--version` | 帮助 / 版本 |
 
 退出码：`0` 成功，`1` 出错，`2` 未连接（`ip`）。
+
+### 环境变量
+
+| 变量 | 作用 |
+|---|---|
+| `N2WIFI_BACKEND` | `android` / `nm` / `wpa`，强制后端 |
+| `N2WIFI_IFACE` | 如 `wlan0`、`wlp3s0`，强制无线网卡 |
+| `N2WIFI_XML` | 强制指定 `WifiConfigStore.xml` 路径（android） |
+| `N2WIFI_CONF` | 强制指定 `wpa_supplicant.conf` 路径（wpa） |
+| `N2WIFI_STATE_DIR` | 守卫状态放哪儿（默认 `/run`，不行就 `/tmp`） |
+| `N2WIFI_LANG` | 界面/输出语言（`zh` / `en`） |
+| `N2WIFI_NO_DEPS` | `install.sh` 用：`1` 表示不许动系统包管理器 |
 
 ## 把一台机器的 WiFi 复制到其它机器
 
@@ -424,8 +533,10 @@ cat /run/n2wifi-guard.log
   NetworkManager 却没装 `iw`）就退回 `nmcli -t -f BSSID,SSID,SIGNAL,FREQ,SECURITY
   device wifi list`——这种方式信号是百分比而不是 dBm，表格里就显示 `%`。
   `iw` 存在但内核拒绝扫描时，也会自动改用 `nmcli`。
-- **网卡**取 `/sys/class/net/*/wireless` 里的第一个，没有就问 `nmcli device status`
-  哪个是 `wifi`，再没有就 `wlan0`。可用 `N2WIFI_IFACE` 覆盖。
+  在 Android 侧的精简 chroot 里，`iw` / `ip` 缺失时会通过 `/proc/1/root/system/bin/…` 调用系统自带的。
+- **SSID 解码**：`iw` 把非 ASCII SSID（如中文）输出成 `\xNN` 转义，程序会还原成原文。
+- **网卡**取 `/sys/class/net/*/wireless` 里**跳过 `p2p*`** 后的第一个（优先 `wlan0`），
+  没有就问 `nmcli device status` 哪个是 `wifi`，再没有就 `wlan0`。可用 `N2WIFI_IFACE` 覆盖。
 - **备份**是原文件旁边的一份副本 `<文件>.n2bak-<年月日-时分秒>`，同一秒内第二次写入
   会加 `-2`、`-3` 后缀。只保留最近 20 份，更旧的自动清理，脚本跑循环也塞不满磁盘。
 - **`add` 一律不激活**，见上表。
@@ -494,28 +605,57 @@ connection.autoconnect no`，再加 `wifi-sec.key-mgmt wpa-psk wifi-sec.psk <密
 | `error: iw not found` | 哪都没有 `iw` | chroot 里 `apt-get install -y iw`，或用 Android 的 `/system/bin/iw` |
 | `scan failed: ... wlan0` | WiFi 关着 / `wlan0` 没起来 | `svc wifi enable`，等 ~10 秒再扫 |
 | `no AP found` | WiFi 关着，或还没有扫描结果 | `svc wifi enable` 后重新 `n2wifi scan` |
+| 选网列表 30 秒内不刷新 | 扫描结果缓存（设计如此） | 列表底部选「↻ 重新扫描（忽略缓存）」 |
+| 菜单里输密码看不到任何字符 | 密码不回显（`getpass`） | 正常现象，输完直接回车 |
+| `interactive menu needs a terminal` | 当前不是 tty（管道/脚本里） | 改用子命令，或在真实终端/ssh 里运行 |
 | `join` / `apply` 时 ssh 断了 | 框架重启时 `wlan0` 抖了一下 | 等 ~1 分钟重连，配置已经写进去了，手机没重启 |
 | USB 下 `join` / `apply` 后 adb 不见了 | USB gadget 归 `system_server` 管，它被重启了 | 重新插拔线或 `adb reconnect`，手机一直在跑 |
 | `join` 之后彻底联系不上 | SSID / 密码写错，或 AP 不在范围内 | 插 USB `adb forward tcp:8022 tcp:8022`，或用 USB 有线网卡 |
 | `add` 之后还是连老的网络 | `add` 只写文件 | `n2wifi apply` |
 | 重启后网络又没了 | 该 Android 版本的存储格式不同 | `n2wifi revert`，然后把 `WifiConfigStore.xml` 里的 `<Network>` 块发到 issue |
+| 中文 SSID 显示成 `\xe7\x9f\xb3` | 旧版本没解码 `iw` 的转义 | 升级到 2.4.0 及以上 |
 | `WPA2 passphrase must be 8-63 characters` | 密码长度不合法 | — |
 
 ## 常见问题
 
-**需要屏幕吗？** 不需要，全部通过 adb 或 ssh 完成。
+**需要屏幕吗？** 不需要，全部通过 adb 或 ssh 完成；有终端就够。
+
+**怎么进交互菜单、怎么退出？** 终端里直接敲 `n2wifi`；主菜单按 Esc（或选「退出」）。
+
+**扫描结果为什么 30 秒不变？** 有意缓存，避免每次进出都重扫；选列表底部「↻ 重新扫描（忽略缓存）」。
+
+**扫描后的密码页选错了怎么办？** 选「← 取消，返回上一页」或按 Esc，回到选网列表，
+扫描结果还在；再按 Esc 才回主菜单。
 
 **重启 / 断电后还在吗？** 在。改的是系统自己用的配置存储。
 
 **不用 root 能用吗？** 不能。要写 `/data/misc/wifi`，还要重启 `system_server`。
 
-**能给脚本用吗？** `n2wifi ip` 只打印地址；退出码 `0` / `1` / `2`。
+**能给脚本用吗？** `n2wifi ip` 只打印地址；退出码 `0` / `1` / `2`；输出语言 `--lang en|zh`。
 
 **支持 WEP / 企业级（802.1X）吗？** WEP 不支持；支持 WPA2-PSK 和开放网络。
 企业级网络这个工具不处理。
 
 **密码是明文存的吗？** 存在 `WifiConfigStore.xml` 的 `PreSharedKey` 里，和你在设置界面里
 手动输入密码后的存法、位置、格式完全一样。
+
+**手机没有 root / 没有 chroot 能用吗？** 本工具需要 root 和 Python 3；Termux 等非 root
+环境不适用（它写的是系统配置存储）。
+
+## 版本演进
+
+| 版本 | 日期 | 主要内容 |
+|---|---|---|
+| v2.4.1 | 2026-12-27 | 扫描结果缓存 30 秒 + 「↻ 重新扫描」；密码页可取消返回选网列表 |
+| v2.4.0 | 2026-12-27 | 「扫描周边 AP」直接变成选网列表：↑↓ 选网 → 密码页 → 回车连接；中文 SSID 解码 |
+| v2.3.0 | 2026-12-27 | 全项目统一命名 `n2wifi`（程序 / 文档 / 脚本 / 环境变量 `N2WIFI_*`）；无 locale 环境默认中文 |
+| v2.2.0 | 2026-12-27 | 全屏中英双语交互菜单（↑↓ / 回车 / Esc / L）；电脑端一键启动器 |
+| v2.1.4 | 2026-12-27 | 精简 chroot（无 `iw`/`ip`）下 `status` / `scan` 正常；网卡优先 `wlan0`、跳过 `p2p0` |
+| v2.1.3 | 2026-11-17 | `switch <SSID>`：免密码切到已保存的网络 |
+| v2.1.2 | 2026-11-17 | `join` 守卫三级自救；失败判定改为「没有上联」；一键安装自动补 python3；三种后端；`sync_wifi.sh` |
+| v1.0.0 | 2026-10-20 | 首个公开版：无头 Android 上的 `scan` / `add` / `join` / `del` / `status` / `ip`，原子写入 + 自检 + 自动备份 + `revert` |
+
+完整发布说明见 [Releases](https://github.com/wvivi5/n2wifi/releases)。
 
 ## 许可证
 
