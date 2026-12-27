@@ -17,11 +17,6 @@ import sys
 import time
 import unicodedata
 
-# Accept the pre-2.3 environment variable names (P3AQTZ_* is the new spelling).
-for _k in list(os.environ):
-    if _k.startswith("N2WIFI_"):
-        os.environ.setdefault("P3AQTZ_" + _k[len("N2WIFI_"):], os.environ[_k])
-
 VERSION = "2.4.0"
 
 # --------------------------------------------------------------------------
