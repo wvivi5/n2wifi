@@ -114,8 +114,8 @@ curl -fsSL https://codeload.github.com/wvivi5/n2wifi/tar.gz/refs/heads/main \
 最省事的是整包，解压就能装：
 
 ```sh
-curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.2.tar.gz | tar xz
-cd n2wifi-2.1.2 && ./install.sh
+curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.4.tar.gz | tar xz
+cd n2wifi-2.1.4 && ./install.sh
 ```
 
 只要工具本身、连 `install.sh` 都不想跑的话，就下那个单独的 `n2wifi` 文件丢进 `PATH` 即可。

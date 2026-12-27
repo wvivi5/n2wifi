@@ -124,8 +124,8 @@ The [releases](https://github.com/wvivi5/n2wifi/releases/latest) carry a full pa
 single-file tool separately. The package is the easiest path:
 
 ```sh
-curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.2.tar.gz | tar xz
-cd n2wifi-2.1.2 && ./install.sh
+curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.4.tar.gz | tar xz
+cd n2wifi-2.1.4 && ./install.sh
 ```
 
 If you only want the tool itself and would rather not run `install.sh` at all, download the

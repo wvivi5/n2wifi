@@ -17,7 +17,7 @@ import sys
 import time
 import unicodedata
 
-VERSION = "2.1.3"
+VERSION = "2.1.4"
 
 # --------------------------------------------------------------------------
 # i18n
@@ -519,16 +519,23 @@ def backup_file(path):
 # --------------------------------------------------------------------------
 
 def wireless_iface():
-    """N2WIFI_IFACE, else the first interface under /sys/class/net/*/wireless,
-    else wlan0."""
+    """N2WIFI_IFACE, else the first station interface under /sys/class/net/*/wireless,
+    else wlan0.
+
+    Android exposes p2p0 (Wi-Fi Direct) next to wlan0.  It has the same
+    /wireless marker and sorts before wlan0, so it must be skipped -- p2p0 is
+    never associated and `iw dev p2p0 link` always says 'Not connected'."""
     forced = (os.environ.get("N2WIFI_IFACE") or "").strip()
     if forced:
         return forced
+    cands = []
     for d in sorted(glob.glob("/sys/class/net/*/wireless")):
         name = d.split("/")[4]
-        if name.startswith(("docker", "veth", "br-", "lo")):
+        if name.startswith(("docker", "veth", "br-", "lo", "p2p")):
             continue
-        return name
+        cands.append(name)
+    if cands:
+        return "wlan0" if "wlan0" in cands else cands[0]
     # NetworkManager knows too, even when the driver does not expose /wireless
     rc, out, _ = run(["nmcli", "-t", "-f", "DEVICE,TYPE", "device", "status"], timeout=8)
     if rc == 0:
@@ -682,6 +689,16 @@ def parse_networks(text):
     return out
 
 
+def have_iw():
+    """True when either iw in PATH or Android's iw (reachable via chroot) exists."""
+    if shutil.which("iw"):
+        return True
+    for cand in (ANDROID_ROOT + "/system/bin/iw", "/system/bin/iw"):
+        if os.path.exists(cand):
+            return True
+    return False
+
+
 def iw_cmd(args):
     """Pick whichever iw is available: PATH, then the Android one."""
     if shutil.which("iw"):
@@ -692,6 +709,22 @@ def iw_cmd(args):
                 return ["chroot", ANDROID_ROOT, "/system/bin/iw"] + args
             return [cand] + args
     die(t("no_iw"))
+
+
+def ip_cmd(args):
+    """Pick whichever ip is available: PATH, then Android's (via chroot).
+
+    Returns None when neither exists.  chroot images are often trimmed enough
+    that iproute2 is gone while Android's /system/bin/ip is still right there.
+    """
+    if shutil.which("ip"):
+        return ["ip"] + args
+    for cand in (ANDROID_ROOT + "/system/bin/ip", "/system/bin/ip"):
+        if os.path.exists(cand):
+            if cand.startswith(ANDROID_ROOT):
+                return ["chroot", ANDROID_ROOT, "/system/bin/ip"] + args
+            return [cand] + args
+    return None
 
 
 def android_backup():
@@ -1188,7 +1221,7 @@ def current_connection():
                         info["freq"] = str(fn) + " MHz"
                     break
 
-    if not info.get("ssid") and shutil.which("iw"):
+    if not info.get("ssid") and have_iw():
         rc, out, _ = run(iw_cmd(["dev", IFACE, "link"]), timeout=15)
         if rc == 0:
             m = re.search(r"SSID:\s*(.+)", out)
@@ -1201,13 +1234,17 @@ def current_connection():
             if m:
                 info["freq"] = m.group(1) + " MHz"
 
-    rc, out, _ = run(["ip", "-4", "addr", "show", IFACE], timeout=10)
+    ipc = ip_cmd(["-4", "addr", "show", IFACE])
+    if ipc:
+        rc, out, _ = run(ipc, timeout=10)
+    else:
+        rc, out = 127, ""
     if rc == 0:
         m = re.search(r"inet (\d+\.\d+\.\d+\.\d+/\d+)", out)
         if m:
             info["ip"] = m.group(1)
     if "freq" not in info:
-        rc, out, _ = run(["iw", "dev", IFACE, "info"], timeout=10) if shutil.which("iw") else (1, "", "")
+        rc, out, _ = run(iw_cmd(["dev", IFACE, "info"]), timeout=10) if have_iw() else (1, "", "")
         if rc == 0:
             m = re.search(r"channel (\d+) \((\d+) MHz\)", out)
             if m:
@@ -1353,7 +1390,7 @@ def nm_scan():
 
 def cmd_scan(show_all=False):
     raw = None
-    if shutil.which("iw"):
+    if have_iw():
         try:
             raw = parse_scan(iw_scan())
             for a in raw:
@@ -1671,17 +1708,31 @@ def default_gateway():
     """The IPv4 default gateway, or None.
 
     """
-    rc, out, _ = run(["ip", "-4", "route", "show", "default"], timeout=10)
+    ipc = ip_cmd(["-4", "route", "show", "default"])
+    rc, out, _ = run(ipc, timeout=10) if ipc else (127, "", "")
     if rc == 0:
         m = re.search(r"default\s+via\s+(\d+\.\d+\.\d+\.\d+)", out)
         if m and not m.group(1).startswith("0."):
             return m.group(1)
     # no default route yet: fall back to the first on-link address
-    rc, out, _ = run(["ip", "-4", "route"], timeout=10)
+    ipc = ip_cmd(["-4", "route"])
+    rc, out, _ = run(ipc, timeout=10) if ipc else (127, "", "")
     if rc == 0:
         m = re.search(r"(\d+\.\d+\.\d+\.\d+)\s+dev\s+" + re.escape(IFACE), out)
         if m:
             return m.group(1)
+    return None
+
+
+def ping_cmd(args):
+    """Pick whichever ping is available: PATH, then Android's (via chroot)."""
+    if shutil.which("ping"):
+        return ["ping"] + args
+    for cand in (ANDROID_ROOT + "/system/bin/ping", "/system/bin/ping"):
+        if os.path.exists(cand):
+            if cand.startswith(ANDROID_ROOT):
+                return ["chroot", ANDROID_ROOT, "/system/bin/ping"] + args
+            return [cand] + args
     return None
 
 
@@ -1690,7 +1741,10 @@ def ping_ok():
     gw = default_gateway()
     if not gw:
         return False
-    rc, _, _ = run(["ping", "-c", "2", "-W", "2", gw], timeout=10)
+    pc = ping_cmd(["-c", "2", "-W", "2", gw])
+    if not pc:
+        return False
+    rc, _, _ = run(pc, timeout=12)
     return rc == 0
 
 
