@@ -266,6 +266,7 @@ full-screen menu — no subcommands to remember:
 - **Up / Down** move the cursor, **Enter** selects, **Esc** goes back
   (at the main menu, Esc quits)
 - **L** switches the interface between 中文 and English on the spot
+- scan results are cached for 30 s, so reopening the list does not rescan; use «↻ Rescan now (ignore cache)» at the bottom to refresh immediately
 - everything is menu-driven; only the Wi-Fi password is typed (not echoed)
 
 `n2wifi` is a shortcut that behaves exactly like `n2wifi` (`./install.sh` creates
@@ -282,7 +283,7 @@ connects:
 
 - already saved: no password, switches straight away
 - open networks: detected automatically, no password prompt
-- new network: password typed once (not echoed); Ctrl-C cancels
+- new network: a password page opens first — pick «Type the password…» or «← Cancel, go back»; the password is not echoed, and Enter submits
 - typing the SSID by hand: an empty password means an open network
 
 (Non-ASCII SSIDs used to show as `\xe7\x9f\xb3`-style escapes from `iw`; they are

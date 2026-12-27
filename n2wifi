@@ -17,7 +17,7 @@ import sys
 import time
 import unicodedata
 
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 
 # --------------------------------------------------------------------------
 # i18n
@@ -2343,21 +2343,34 @@ def _tui_menu(term, header, entries):
             return None
 
 
-def scan_aps_for_menu():
-    """Fresh scan, one row per SSID (strongest AP wins), strongest first.
+SCAN_CACHE_TTL = 30
+_scan_cache = {"ts": 0.0, "raw": None}
 
+
+def scan_aps_for_menu(force=False):
+    """Scan once, then reuse the result for SCAN_CACHE_TTL seconds.
+
+    One row per SSID (strongest AP wins), strongest first.
     Each row: ssid, signal, pct, band, sec, open, saved, current.
     """
     raw = None
-    if have_iw():
-        try:
-            raw = parse_scan(iw_scan())
-            for a in raw:
-                a["sec"] = security_of(a)
-        except SystemExit:
-            raw = None          # iw present but unusable -> fall back to nmcli
-    if raw is None and shutil.which("nmcli"):
-        raw = nm_scan()
+    fresh = (not force and _scan_cache["raw"] is not None
+             and (time.time() - _scan_cache["ts"]) < SCAN_CACHE_TTL)
+    if fresh:
+        raw = _scan_cache["raw"]
+    else:
+        if have_iw():
+            try:
+                raw = parse_scan(iw_scan())
+                for a in raw:
+                    a["sec"] = security_of(a)
+            except SystemExit:
+                raw = None      # iw present but unusable -> fall back to nmcli
+        if raw is None and shutil.which("nmcli"):
+            raw = nm_scan()
+        if raw is not None:
+            _scan_cache["raw"] = raw
+            _scan_cache["ts"] = time.time()
     best = {}
     for b in raw or []:
         name = (b.get("ssid") or "").strip()
@@ -2467,33 +2480,55 @@ def interactive():
         return "%-24s %9s  %-5s %-10s%s" % (ap["ssid"], sig, ap["band"], ap["sec"], tail)
 
     def pick_ap(title_zh, title_en, sub_zh, sub_en, allow_manual=False):
-        try:
-            aps = scan_aps_for_menu()
-        except SystemExit:
-            aps = []
-        ents = []
-        for ap in aps:
-            label = fmt_ap(ap)
-            ents.append((label, label, ap))
-        if not aps:
-            ents.append((lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"),
-                         lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"), None))
-        if allow_manual:
-            ents.append(("手动输入 SSID…", "Type SSID manually…", "manual"))
-        ents.append(("← 返回", "← Back", None))
-        return _tui_menu(term, simple_header(title_zh, title_en, sub_zh, sub_en), ents)
+        force = False
+        while True:
+            try:
+                aps = scan_aps_for_menu(force=force)
+            except SystemExit:
+                aps = []
+            force = False
+            ents = []
+            for ap in aps:
+                label = fmt_ap(ap)
+                ents.append((label, label, ap))
+            if not aps:
+                ents.append((lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"),
+                             lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"), None))
+            if allow_manual:
+                ents.append(("手动输入 SSID…", "Type SSID manually…", "manual"))
+            rescan = lz("↻ 重新扫描（忽略缓存）", "↻ Rescan now (ignore cache)")
+            ents.append((rescan, rescan, "rescan"))
+            ents.append(("← 返回", "← Back", None))
+            sel = _tui_menu(term, simple_header(title_zh, title_en, sub_zh, sub_en), ents)
+            if sel == "rescan":
+                force = True
+                continue
+            return sel
 
     def connect_flow(target, ap=None, allow_open_on_empty=False):
-        """Select a network -> (password) -> join.  Saved ones just switch."""
+        """Select a network -> password page -> join.  Saved ones just switch.
+
+        Returns True when it left the picker to act, False when the user
+        cancelled / backed out (so the caller can reopen the picker).
+        """
         is_open = bool(ap and ap.get("open"))
         if ap and ap.get("current"):
             action(lambda: print(lz("已经连在「%s」上了", "Already connected to %s") % target))
-            return
+            return True
         if ap and ap.get("saved") and not is_open:
             action(lambda: cmd_switch(target))
-            return
+            return True
         psk = None
         if not is_open:
+            ask = _tui_menu(term, simple_header(
+                "「%s」需要密码" % target, '"%s" needs a password' % target,
+                "输入后回车即连接；也可以取消返回上一页",
+                "Type it, then Enter to connect; or cancel and go back"), [
+                (lz("输入密码…", "Type the password…"),) * 2 + ("ask",),
+                ("← 取消，返回上一页", "← Cancel, go back", None),
+            ])
+            if ask != "ask":
+                return False
             import getpass
             term.leave()
             if allow_open_on_empty:
@@ -2512,13 +2547,14 @@ def interactive():
                 psk = ""
             term.enter()
             if cancelled:
-                return
+                return False
             if not psk:
                 if allow_open_on_empty:
                     is_open = True
                 else:
-                    return
+                    return False
         action(lambda: cmd_join(target, psk, open_net=is_open))
+        return True
 
     def main_entries():
         return [
@@ -2548,12 +2584,15 @@ def interactive():
             elif sel == "list":
                 action(cmd_list)
             elif sel == "scan":
-                ap = pick_ap("扫描周边 AP — 选择要连接的网络",
-                             "Nearby APs — pick one to connect",
-                             "↑/↓ 选网络，回车后输入密码，再回车即连接",
-                             "Up/Down picks a network; Enter asks for the password, Enter connects")
-                if isinstance(ap, dict):
-                    connect_flow(ap["ssid"], ap)
+                while True:
+                    ap = pick_ap("扫描周边 AP — 选择要连接的网络",
+                                 "Nearby APs — pick one to connect",
+                                 "↑/↓ 选网络，回车后输入密码，再回车即连接（结果缓存 30 秒）",
+                                 "Up/Down picks a network; Enter asks for the password, Enter connects (30 s cache)")
+                    if not isinstance(ap, dict):
+                        break
+                    if connect_flow(ap["ssid"], ap):
+                        break
             elif sel == "guard":
                 action(cmd_guard)
             elif sel == "switch":
@@ -2578,22 +2617,28 @@ def interactive():
                     if conf:
                         action(lambda: cmd_del(target))
             elif sel == "join":
-                ap = pick_ap("加入新网络 — 选择 SSID",
-                             "Join a new network — choose SSID",
-                             "↑/↓ 选扫到的网络，或选「手动输入」",
-                             "Up/Down picks a scanned network, or type the SSID by hand",
-                             allow_manual=True)
-                if ap == "manual":
-                    term.leave()
-                    try:
-                        target = input(lz("SSID: ", "SSID: ")).strip()
-                    except (EOFError, KeyboardInterrupt):
-                        target = ""
-                    term.enter()
-                    if target:
-                        connect_flow(target, None, allow_open_on_empty=True)
-                elif isinstance(ap, dict):
-                    connect_flow(ap["ssid"], ap)
+                while True:
+                    ap = pick_ap("加入新网络 — 选择 SSID",
+                                 "Join a new network — choose SSID",
+                                 "↑/↓ 选扫到的网络，或选「手动输入」（结果缓存 30 秒）",
+                                 "Up/Down picks a scanned network, or type the SSID by hand (30 s cache)",
+                                 allow_manual=True)
+                    if ap == "manual":
+                        term.leave()
+                        try:
+                            target = input(lz("SSID: ", "SSID: ")).strip()
+                        except (EOFError, KeyboardInterrupt):
+                            target = ""
+                        term.enter()
+                        if not target:
+                            continue
+                        if connect_flow(target, None, allow_open_on_empty=True):
+                            break
+                    elif isinstance(ap, dict):
+                        if connect_flow(ap["ssid"], ap):
+                            break
+                    else:
+                        break
             elif sel == "backups":
                 sub = _tui_menu(term, simple_header(
                     "备份 / 回滚", "Backups / revert",
