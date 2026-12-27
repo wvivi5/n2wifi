@@ -91,7 +91,7 @@ remembering three different toolchains.
    computer through the `contrib/` launcher.
 2. **Command line / scripts** — `n2wifi scan`, `n2wifi join "SSID" "pass"`, `n2wifi ip`, …
    Bilingual output (`--lang`), exit codes `0` / `1` / `2`, easy to automate.
-3. **One word from your computer** — when the device sits on your LAN or behind a tunnel,
+3. **One word from your computer** — when the device sits on your LAN,
    typing `n2wifi` on the PC opens the device's menu (see "One-word launcher from a computer").
 
 ## Backends
@@ -384,18 +384,17 @@ Non-ASCII SSIDs used to show as `\xe7\x9f\xb3`-style escapes from `iw`; they are
 
 ### One-word launcher from a computer
 
-If the device is on another machine on the LAN (or behind frp), `contrib/` holds
-two launchers: put one on your PATH and typing `n2wifi` on the computer opens the
-interactive menu over ssh (LAN address first, frp tunnel as fallback). Extra
-arguments are forwarded to the matching subcommand on the device (`n2wifi scan`,
-`n2wifi status`, …).
+If the device is on the same LAN, `contrib/` holds two launchers: put one on your
+PATH and typing `n2wifi` on the computer opens the interactive menu over ssh.
+Extra arguments are forwarded to the matching subcommand on the device (`n2wifi scan`,
+`n2wifi status`, ...).
 
 - `contrib/n2wifi` — for Git Bash / Linux / macOS / WSL (`chmod +x`, on PATH)
 - `contrib/n2wifi.cmd` — for Windows terminals (CMD / PS) (on PATH, e.g. `%USERPROFILE%\bin`)
 
-Both scripts carry fixed defaults at the top: LAN `192.168.1.100:8022`, tunnel fallback
-`frp.example.com:11221`, key `~/.ssh/id_ed25519`. For your own device, edit those first few
-variables.
+Each script has just three variables at the top: `HOST` (default `root@192.168.1.100`),
+`PORT` (default `8022`) and `KEY` (default `~/.ssh/id_ed25519`). Point them at your own
+device and key; nothing else is hardcoded.
 
 ## Commands
 
