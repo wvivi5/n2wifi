@@ -10,7 +10,7 @@
 #       再在目标机按同样 SSID 建或改档案（幂等，可反复跑）。
 # 安全: 只 add / modify 档案，**不 up**，不会切断目标机当前连接；
 #       autoconnect 开着，下次掉线时自动按优先级挑网络。
-# 后端: 目标机需要 NetworkManager(nmcli)。Android/wpa 后端的机器改用 p3aqtz add。
+# 后端: 目标机需要 NetworkManager(nmcli)。Android/wpa 后端的机器改用 n2wifi add。
 
 SRC="rn4x"
 [ "$1" = "--from" ] && { SRC="$2"; shift 2; }
@@ -45,7 +45,7 @@ for h in $HOSTS; do
   ssh -o BatchMode=yes -o ConnectTimeout=10 "$h" "sh -s" <<REMOTE 2>&1 | sed 's/^/     /'
 set -u
 if ! command -v nmcli >/dev/null 2>&1; then
-  echo "没有 nmcli，跳过（Android/wpa 后端请用 p3aqtz add）"; exit 0
+  echo "没有 nmcli，跳过（Android/wpa 后端请用 n2wifi add）"; exit 0
 fi
 while IFS='|' read -r ssid psk km prio; do
   [ -z "\${ssid:-}" ] && continue

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""p3aqtz -- manage Wi-Fi from a shell, without touching the screen.
+"""n2wifi -- manage Wi-Fi from a shell, without touching the screen.
 
 Works on Android (WifiConfigStore.xml), NetworkManager (nmcli) and plain
-wpa_supplicant.  Run `p3aqtz --help` for usage.
+wpa_supplicant.  Run `n2wifi --help` for usage.
 Docs: README.md (English) / README.zh-CN.md (Chinese).
 """
 
@@ -26,30 +26,30 @@ VERSION = "2.4.0"
 M = {}
 
 M["en"] = {
-    "usage": """p3aqtz {version} -- manage Wi-Fi from a shell (no screen needed)
+    "usage": """n2wifi {version} -- manage Wi-Fi from a shell (no screen needed)
 
-Backends (auto-detected, override with P3AQTZ_BACKEND):
+Backends (auto-detected, override with N2WIFI_BACKEND):
   android          Android 7+   WifiConfigStore.xml + framework reload
   nm               NetworkManager  (nmcli, most desktop/server distros)
   wpa              wpa_supplicant   (Debian/Raspbian/pmOS/embedded)
 
 Usage:
-  p3aqtz                        interactive menu (same as --menu)
-  p3aqtz backend                 which backend was detected, and why
-  p3aqtz list                    list saved networks
-  p3aqtz status                  current SSID / signal / band / IP
-  p3aqtz ip                      print the current IPv4 address (for scripts)
-  p3aqtz scan                    scan nearby APs (signal/band/channel/security)
-  p3aqtz scan --all              same, but list every BSSID (no merging)
-  p3aqtz join  <SSID> <pass>     add + activate now (auto-rollback if it strands you)
-  p3aqtz switch <SSID>           activate an already-saved profile (no password)
-  p3aqtz add   <SSID> <pass>     add only (takes effect on next reload/reboot)
-  p3aqtz add   <SSID> --open     add an open network
-  p3aqtz del   <SSID>            remove a saved network
-  p3aqtz apply                   make the backend pick up the new config
-  p3aqtz guard                   what the last switch guard decided
-  p3aqtz backups                 list automatic backups
-  p3aqtz revert [file]           restore a backup (default: the newest)
+  n2wifi                        interactive menu (same as --menu)
+  n2wifi backend                 which backend was detected, and why
+  n2wifi list                    list saved networks
+  n2wifi status                  current SSID / signal / band / IP
+  n2wifi ip                      print the current IPv4 address (for scripts)
+  n2wifi scan                    scan nearby APs (signal/band/channel/security)
+  n2wifi scan --all              same, but list every BSSID (no merging)
+  n2wifi join  <SSID> <pass>     add + activate now (auto-rollback if it strands you)
+  n2wifi switch <SSID>           activate an already-saved profile (no password)
+  n2wifi add   <SSID> <pass>     add only (takes effect on next reload/reboot)
+  n2wifi add   <SSID> --open     add an open network
+  n2wifi del   <SSID>            remove a saved network
+  n2wifi apply                   make the backend pick up the new config
+  n2wifi guard                   what the last switch guard decided
+  n2wifi backups                 list automatic backups
+  n2wifi revert [file]           restore a backup (default: the newest)
 
 Join options:
   --timeout N                    how long to wait for the new link (default: 120/60/45
@@ -67,11 +67,11 @@ Options:
   -V, --version                  print version
 
 Environment:
-  P3AQTZ_BACKEND   android | nm | wpa     force a backend
-  P3AQTZ_IFACE     e.g. wlan0 or wlp3s0   force the wireless interface
-  P3AQTZ_XML       path to WifiConfigStore.xml       (android)
-  P3AQTZ_CONF      path to wpa_supplicant.conf       (wpa)
-  P3AQTZ_STATE_DIR where the guard keeps its state (default: /run, else /tmp)
+  N2WIFI_BACKEND   android | nm | wpa     force a backend
+  N2WIFI_IFACE     e.g. wlan0 or wlp3s0   force the wireless interface
+  N2WIFI_XML       path to WifiConfigStore.xml       (android)
+  N2WIFI_CONF      path to wpa_supplicant.conf       (wpa)
+  N2WIFI_STATE_DIR where the guard keeps its state (default: /run, else /tmp)
 
 Notes:
   * must run as root (uid 0)
@@ -79,7 +79,7 @@ Notes:
   * `join` arms a detached guard before applying: if the box ends up with no
     uplink at all, the guard puts the pre-join config back and re-activates the
     old network.  It runs in its own session, so a dropped ssh cannot kill it.
-    Ask it later with `p3aqtz guard`.
+    Ask it later with `n2wifi guard`.
   * `apply` cost per backend:
       android  restarts system_server, the link blips 30-60 s
       wpa      wpa_cli reconfigure, usually sub-second
@@ -89,8 +89,8 @@ Notes:
     "not_root": "must run as root (uid 0)",
     "store_missing": "cannot find the Wi-Fi config store.\n"
                      "  looked for: {paths}\n"
-                     "  is this an Android device? set P3AQTZ_XML=/path/to/WifiConfigStore.xml",
-    "no_iw": "iw not found. Install it (apt-get install -y iw) or set P3AQTZ_IFACE",
+                     "  is this an Android device? set N2WIFI_XML=/path/to/WifiConfigStore.xml",
+    "no_iw": "iw not found. Install it (apt-get install -y iw) or set N2WIFI_IFACE",
     "scan_timeout": "scan timed out (is the interface up?)",
     "scan_fail": "scan failed: {err}",
     "scan_none": "no AP found (is Wi-Fi enabled?)",
@@ -105,8 +105,8 @@ Notes:
     "tag_saved": "saved",
     "tag_assoc": "associated",
     "hidden": "<hidden>",
-    "scan_hint": 'add: p3aqtz add "<SSID>" "<password>"    switch now: p3aqtz join "<SSID>" "<password>"\n'
-                 'saved already? switch without the password: p3aqtz switch "<SSID>"',
+    "scan_hint": 'add: n2wifi add "<SSID>" "<password>"    switch now: n2wifi join "<SSID>" "<password>"\n'
+                 'saved already? switch without the password: n2wifi switch "<SSID>"',
     "sec_open": "open",
     "no_saved": "(no saved networks)",
     "saved_list": "Saved Wi-Fi ({n}):",
@@ -121,25 +121,25 @@ Notes:
     "ssid_empty": "SSID must not be empty",
     "need_psk": "password required (or use --open)",
     "psk_len": "WPA2 passphrase must be 8-63 characters",
-    "already": 'SSID already saved: {ssid}  (to change the password: p3aqtz del "{ssid}")',
-    "write_verify_fail": "verification after write failed; run `p3aqtz revert` (backup: {b})",
+    "already": 'SSID already saved: {ssid}  (to change the password: n2wifi del "{ssid}")',
+    "write_verify_fail": "verification after write failed; run `n2wifi revert` (backup: {b})",
     "added": "[ok] added: {ssid}  ({old} -> {new} networks)",
     "backup_line": "     backup: {b}",
-    "add_only_note": "     note: written to disk only; run `p3aqtz apply` to activate it",
+    "add_only_note": "     note: written to disk only; run `n2wifi apply` to activate it",
     "no_such_ssid": "no such SSID: {ssid}",
-    "del_verify_fail": "verification after delete failed; run `p3aqtz revert` (backup: {b})",
+    "del_verify_fail": "verification after delete failed; run `n2wifi revert` (backup: {b})",
     "deleted": "[ok] deleted: {ssid}  ({n} left)",
     "no_backups": "no backups",
     "no_such_backup": "backup not found: {p}",
     "bad_backup": "that backup looks incomplete; refusing to restore",
     "reverted": "[ok] restored from {p}",
-    "apply_note": "     activate now: p3aqtz apply",
-    "usage_add": "usage: p3aqtz add <SSID> <password>   or   p3aqtz add <SSID> --open",
-    "usage_join": "usage: p3aqtz join <SSID> <password>   or   p3aqtz join <SSID> --open",
-    "usage_del": "usage: p3aqtz del <SSID>",
-    "usage_switch": "usage: p3aqtz switch <SSID>",
+    "apply_note": "     activate now: n2wifi apply",
+    "usage_add": "usage: n2wifi add <SSID> <password>   or   n2wifi add <SSID> --open",
+    "usage_join": "usage: n2wifi join <SSID> <password>   or   n2wifi join <SSID> --open",
+    "usage_del": "usage: n2wifi del <SSID>",
+    "usage_switch": "usage: n2wifi switch <SSID>",
     "not_saved": "not a saved network: {ssid}\n  saved: {list}\n"
-                 "  add it first:  p3aqtz join <SSID> <password>",
+                 "  add it first:  n2wifi join <SSID> <password>",
     "already_on": "already connected to {ssid}; nothing to do",
     "switch_to": "switching to the saved profile {ssid} (no password needed)",
     "unknown_cmd": "unknown command: {cmd}\n\n{usage}",
@@ -149,7 +149,7 @@ Notes:
     "be_none": "no supported Wi-Fi backend found.\n"
                "  tried: Android WifiConfigStore.xml, nmcli (NetworkManager), "
                "wpa_supplicant.conf\n"
-               "  force one with P3AQTZ_BACKEND=android|nm|wpa",
+               "  force one with N2WIFI_BACKEND=android|nm|wpa",
     "be_header": "backend  : {name}  ({desc})",
     "be_store": "config   : {path}",
     "be_iface": "interface: {iface}",
@@ -157,7 +157,7 @@ Notes:
     "desc_android": "Android WifiConfigStore.xml",
     "desc_wpa": "wpa_supplicant",
     "desc_nm": "NetworkManager",
-    "wpa_no_conf": "no wpa_supplicant.conf found (set P3AQTZ_CONF=/path/to/wpa_supplicant.conf)\n"
+    "wpa_no_conf": "no wpa_supplicant.conf found (set N2WIFI_CONF=/path/to/wpa_supplicant.conf)\n"
                    "  looked for: {paths}",
     "wpa_no_cli": "wpa_cli not found -- install wpasupplicant, or the config file will only "
                   "be written (no live reload)",
@@ -191,8 +191,8 @@ Notes:
     "guard_failed": "[x] switch failed and the rollback did not get the uplink back: {msg}",
     "guard_retry": "     the new network was removed from the config; run join again to retry",
     "guard_pending": "[..] the guard is still running in the background;"
-                     " see `p3aqtz guard` ({p})",
-    "guard_none": "no guard record yet (run `p3aqtz join`)",
+                     " see `n2wifi guard` ({p})",
+    "guard_none": "no guard record yet (run `n2wifi join`)",
     "guard_last": "last switch guard ({ts}):",
     "guard_log_hint": "     log: {p}",
     "bad_check": "--check expects one of: link, ip, ping",
@@ -201,30 +201,30 @@ Notes:
 }
 
 M["zh"] = {
-    "usage": """p3aqtz {version} —— 不开屏，从命令行管理 WiFi
+    "usage": """n2wifi {version} —— 不开屏，从命令行管理 WiFi
 
-后端（自动检测，可用 P3AQTZ_BACKEND 强制指定）：
+后端（自动检测，可用 N2WIFI_BACKEND 强制指定）：
   android          Android 7+   WifiConfigStore.xml + 重载框架
   nm               NetworkManager（nmcli，大多数桌面/服务器发行版）
   wpa              wpa_supplicant（Debian/Raspbian/pmOS/嵌入式）
 
 用法：
-  p3aqtz                        交互菜单（等同 --menu）
-  p3aqtz backend                 显示检测到的后端和判断依据
-  p3aqtz list                    列出已保存的网络
-  p3aqtz status                  当前 SSID / 信号 / 频段 / IP
-  p3aqtz ip                      只打印当前 IPv4（给脚本用）
-  p3aqtz scan                    扫描周边 AP（信号/频段/信道/加密）
-  p3aqtz scan --all              同上，但按 BSSID 全列（不做同名合并）
-  p3aqtz join  <SSID> <密码>      写入 + 立刻生效（切坏了会自动回滚）
-  p3aqtz switch <SSID>           切到已保存的网络（不用再输密码，同样带回滚）
-  p3aqtz add   <SSID> <密码>      只写入（下次重载/重启才生效）
-  p3aqtz add   <SSID> --open      加一个开放网络
-  p3aqtz del   <SSID>             删除某个已保存的网络
-  p3aqtz apply                    让后端重新加载配置
-  p3aqtz guard                    看上次切换守卫的判定结果
-  p3aqtz backups                  列出自动备份
-  p3aqtz revert [文件]            用备份恢复（默认最新的）
+  n2wifi                        交互菜单（等同 --menu）
+  n2wifi backend                 显示检测到的后端和判断依据
+  n2wifi list                    列出已保存的网络
+  n2wifi status                  当前 SSID / 信号 / 频段 / IP
+  n2wifi ip                      只打印当前 IPv4（给脚本用）
+  n2wifi scan                    扫描周边 AP（信号/频段/信道/加密）
+  n2wifi scan --all              同上，但按 BSSID 全列（不做同名合并）
+  n2wifi join  <SSID> <密码>      写入 + 立刻生效（切坏了会自动回滚）
+  n2wifi switch <SSID>           切到已保存的网络（不用再输密码，同样带回滚）
+  n2wifi add   <SSID> <密码>      只写入（下次重载/重启才生效）
+  n2wifi add   <SSID> --open      加一个开放网络
+  n2wifi del   <SSID>             删除某个已保存的网络
+  n2wifi apply                    让后端重新加载配置
+  n2wifi guard                    看上次切换守卫的判定结果
+  n2wifi backups                  列出自动备份
+  n2wifi revert [文件]            用备份恢复（默认最新的）
 
 join 的选项：
   --timeout N                     等新链路最多等多久（默认 android 120 / nm 60 / wpa 45 秒）
@@ -241,18 +241,18 @@ join 的选项：
   -V, --version                   版本
 
 环境变量：
-  P3AQTZ_BACKEND   android | nm | wpa     强制指定后端
-  P3AQTZ_IFACE     例如 wlan0 或 wlp3s0   强制指定无线网卡
-  P3AQTZ_XML       WifiConfigStore.xml 路径   （android）
-  P3AQTZ_CONF      wpa_supplicant.conf 路径   （wpa）
-  P3AQTZ_STATE_DIR 守卫的状态/日志放哪（默认 /run，没有就 /tmp）
+  N2WIFI_BACKEND   android | nm | wpa     强制指定后端
+  N2WIFI_IFACE     例如 wlan0 或 wlp3s0   强制指定无线网卡
+  N2WIFI_XML       WifiConfigStore.xml 路径   （android）
+  N2WIFI_CONF      wpa_supplicant.conf 路径   （wpa）
+  N2WIFI_STATE_DIR 守卫的状态/日志放哪（默认 /run，没有就 /tmp）
 
 注意：
   * 必须 root（uid 0）
   * 每次写入前自动备份成 <配置文件>.n2bak-<时间戳>
   * join 在生效前会先放一个脱离会话的守卫进程：如果切完彻底没网，它会把
     切换前的配置放回去、重新激活原来那个网络。它自己一个 session，
-    ssh 断了也不会被带走。事后用 `p3aqtz guard` 看它的结论。
+    ssh 断了也不会被带走。事后用 `n2wifi guard` 看它的结论。
   * apply 各后端代价不同：
       android  重启 system_server，链路抖 30~60 秒
       wpa      wpa_cli reconfigure，通常不到 1 秒
@@ -262,8 +262,8 @@ join 的选项：
     "not_root": "请用 root 运行（uid 0）",
     "store_missing": "找不到 WiFi 配置存储。\n"
                      "  找过：{paths}\n"
-                     "  这台是 Android 吗？可以用 P3AQTZ_XML=/path/to/WifiConfigStore.xml 指定",
-    "no_iw": "找不到 iw。装一个（apt-get install -y iw）或设置 P3AQTZ_IFACE",
+                     "  这台是 Android 吗？可以用 N2WIFI_XML=/path/to/WifiConfigStore.xml 指定",
+    "no_iw": "找不到 iw。装一个（apt-get install -y iw）或设置 N2WIFI_IFACE",
     "scan_timeout": "扫描超时（网卡没起来？）",
     "scan_fail": "扫描失败：{err}",
     "scan_none": "没扫到任何 AP（WiFi 开了吗？）",
@@ -278,8 +278,8 @@ join 的选项：
     "tag_saved": "已保存",
     "tag_assoc": "associated",
     "hidden": "<隐藏>",
-    "scan_hint": '加网络：p3aqtz add "<SSID>" "<密码>"     立即用：p3aqtz join "<SSID>" "<密码>"\n'
-                 '已保存过？不用密码直接切：p3aqtz switch "<SSID>"',
+    "scan_hint": '加网络：n2wifi add "<SSID>" "<密码>"     立即用：n2wifi join "<SSID>" "<密码>"\n'
+                 '已保存过？不用密码直接切：n2wifi switch "<SSID>"',
     "sec_open": "开放",
     "no_saved": "（没有已保存的网络）",
     "saved_list": "已保存的 WiFi（{n} 个）：",
@@ -294,25 +294,25 @@ join 的选项：
     "ssid_empty": "SSID 不能为空",
     "need_psk": "需要密码（或用 --open）",
     "psk_len": "WPA2 密码必须是 8~63 个字符",
-    "already": '这个 SSID 已经保存过了：{ssid}（要改密码先 p3aqtz del "{ssid}"）',
-    "write_verify_fail": "写入后校验失败，用 `p3aqtz revert` 恢复（备份：{b}）",
+    "already": '这个 SSID 已经保存过了：{ssid}（要改密码先 n2wifi del "{ssid}"）',
+    "write_verify_fail": "写入后校验失败，用 `n2wifi revert` 恢复（备份：{b}）",
     "added": "[ok] 已写入：{ssid}（原有 {old} 个 -> 现在 {new} 个）",
     "backup_line": "     备份：{b}",
-    "add_only_note": "     注意：现在只是写进文件；要让它生效请跑 `p3aqtz apply`",
+    "add_only_note": "     注意：现在只是写进文件；要让它生效请跑 `n2wifi apply`",
     "no_such_ssid": "没找到这个 SSID：{ssid}",
-    "del_verify_fail": "删除后校验失败，用 `p3aqtz revert` 恢复（备份：{b}）",
+    "del_verify_fail": "删除后校验失败，用 `n2wifi revert` 恢复（备份：{b}）",
     "deleted": "[ok] 已删除：{ssid}（剩 {n} 个）",
     "no_backups": "没有备份",
     "no_such_backup": "备份不存在：{p}",
     "bad_backup": "这个备份看起来不完整，拒绝恢复",
     "reverted": "[ok] 已从备份恢复：{p}",
-    "apply_note": "     立即生效：p3aqtz apply",
-    "usage_add": "用法：p3aqtz add <SSID> <密码>   或   p3aqtz add <SSID> --open",
-    "usage_join": "用法：p3aqtz join <SSID> <密码>   或   p3aqtz join <SSID> --open",
-    "usage_del": "用法：p3aqtz del <SSID>",
-    "usage_switch": "用法：p3aqtz switch <SSID>",
+    "apply_note": "     立即生效：n2wifi apply",
+    "usage_add": "用法：n2wifi add <SSID> <密码>   或   n2wifi add <SSID> --open",
+    "usage_join": "用法：n2wifi join <SSID> <密码>   或   n2wifi join <SSID> --open",
+    "usage_del": "用法：n2wifi del <SSID>",
+    "usage_switch": "用法：n2wifi switch <SSID>",
     "not_saved": "没有保存过这个网络：{ssid}\n  已保存：{list}\n"
-                 "  先加进去：p3aqtz join <SSID> <密码>",
+                 "  先加进去：n2wifi join <SSID> <密码>",
     "already_on": "当前已经在 {ssid} 上，无需切换",
     "switch_to": "切换到已保存的档案 {ssid}（不需要密码）",
     "unknown_cmd": "未知命令：{cmd}\n\n{usage}",
@@ -322,7 +322,7 @@ join 的选项：
     "be_none": "没找到可用的 WiFi 后端。\n"
                "  试过：Android WifiConfigStore.xml、nmcli（NetworkManager）、"
                "wpa_supplicant.conf\n"
-               "  可以用 P3AQTZ_BACKEND=android|nm|wpa 强制指定",
+               "  可以用 N2WIFI_BACKEND=android|nm|wpa 强制指定",
     "be_header": "后端     : {name}  （{desc}）",
     "be_store": "配置文件 : {path}",
     "be_iface": "网卡     : {iface}",
@@ -330,7 +330,7 @@ join 的选项：
     "desc_android": "Android WifiConfigStore.xml",
     "desc_wpa": "wpa_supplicant",
     "desc_nm": "NetworkManager",
-    "wpa_no_conf": "找不到 wpa_supplicant.conf（可用 P3AQTZ_CONF=/path/to/wpa_supplicant.conf 指定）\n"
+    "wpa_no_conf": "找不到 wpa_supplicant.conf（可用 N2WIFI_CONF=/path/to/wpa_supplicant.conf 指定）\n"
                    "  找过：{paths}",
     "wpa_no_cli": "找不到 wpa_cli —— 装 wpasupplicant，否则只写配置文件、不热重载",
     "nm_add_fail": "nmcli 添加连接失败：{err}",
@@ -362,8 +362,8 @@ join 的选项：
     "guard_rolledback": "[!] 切换失败，已自动回滚：{msg}",
     "guard_failed": "[x] 切换失败，而且回滚也没把网救回来：{msg}",
     "guard_retry": "     新网络已从配置里撤掉；要重试就再跑一次 join",
-    "guard_pending": "[..] 守卫还在后台跑，稍后看 `p3aqtz guard`（{p}）",
-    "guard_none": "还没有守卫记录（跑一次 `p3aqtz join` 才会有）",
+    "guard_pending": "[..] 守卫还在后台跑，稍后看 `n2wifi guard`（{p}）",
+    "guard_none": "还没有守卫记录（跑一次 `n2wifi join` 才会有）",
     "guard_last": "上次切换守卫的结果（{ts}）：",
     "guard_log_hint": "     日志：{p}",
     "bad_check": "--check 只能是 link、ip、ping 之一",
@@ -374,7 +374,7 @@ join 的选项：
 
 def _lang_from_env():
     seen = False
-    for k in ("P3AQTZ_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
+    for k in ("N2WIFI_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
         v = (os.environ.get(k) or "").strip().lower()
         if not v:
             continue
@@ -526,13 +526,13 @@ def backup_file(path):
 # --------------------------------------------------------------------------
 
 def wireless_iface():
-    """P3AQTZ_IFACE, else the first station interface under /sys/class/net/*/wireless,
+    """N2WIFI_IFACE, else the first station interface under /sys/class/net/*/wireless,
     else wlan0.
 
     Android exposes p2p0 (Wi-Fi Direct) next to wlan0.  It has the same
     /wireless marker and sorts before wlan0, so it must be skipped -- p2p0 is
     never associated and `iw dev p2p0 link` always says 'Not connected'."""
-    forced = (os.environ.get("P3AQTZ_IFACE") or "").strip()
+    forced = (os.environ.get("N2WIFI_IFACE") or "").strip()
     if forced:
         return forced
     cands = []
@@ -580,7 +580,7 @@ _XML = None
 def xml_path():
     global _XML
     if _XML is None:
-        override = os.environ.get("P3AQTZ_XML")
+        override = os.environ.get("N2WIFI_XML")
         if override:
             _XML = override
         else:
@@ -968,7 +968,7 @@ _WPA_CONF = None
 def wpa_conf():
     global _WPA_CONF
     if _WPA_CONF is None:
-        override = os.environ.get("P3AQTZ_CONF")
+        override = os.environ.get("N2WIFI_CONF")
         if override:
             _WPA_CONF = override
         else:
@@ -1133,12 +1133,12 @@ _ALIASES = {
 
 def detect_backend():
     """Return 'android' | 'nm' | 'wpa' | None, plus a short reason."""
-    forced = (os.environ.get("P3AQTZ_BACKEND") or "").strip().lower()
+    forced = (os.environ.get("N2WIFI_BACKEND") or "").strip().lower()
     if forced:
         b = _ALIASES.get(forced)
         if not b:
-            die("P3AQTZ_BACKEND must be one of: android, nm, wpa")
-        return b, "forced by P3AQTZ_BACKEND"
+            die("N2WIFI_BACKEND must be one of: android, nm, wpa")
+        return b, "forced by N2WIFI_BACKEND"
 
     # 1) Android: the config store exists
     for p in CANDIDATES:
@@ -1683,7 +1683,7 @@ DEFAULT_VERIFY = {"android": 150, "nm": 60, "wpa": 45}
 
 
 def state_dir():
-    for d in (os.environ.get("P3AQTZ_STATE_DIR"), "/run", "/var/run",
+    for d in (os.environ.get("N2WIFI_STATE_DIR"), "/run", "/var/run",
               "/data/local/tmp", "/tmp"):
         if d and os.path.isdir(d) and os.access(d, os.W_OK):
             return d
@@ -1691,11 +1691,11 @@ def state_dir():
 
 
 def guard_state_path():
-    return os.path.join(state_dir(), "p3aqtz-guard.json")
+    return os.path.join(state_dir(), "n2wifi-guard.json")
 
 
 def guard_log_path():
-    return os.path.join(state_dir(), "p3aqtz-guard.log")
+    return os.path.join(state_dir(), "n2wifi-guard.log")
 
 
 def gwrite(path, obj):
@@ -2098,7 +2098,7 @@ def follow_guard(proc, timeout, verify):
 
 
 def spawn_guard(cfg):
-    cfgfile = os.path.join(state_dir(), "p3aqtz-guard.cfg")
+    cfgfile = os.path.join(state_dir(), "n2wifi-guard.cfg")
     gwrite(cfgfile, cfg)
     logp = cfg["log"]
     try:
@@ -2392,7 +2392,7 @@ def scan_aps_for_menu():
 
 
 def interactive():
-    """Interactive menu front end (`p3aqtz` on a tty, or `--menu` / `menu`).
+    """Interactive menu front end (`n2wifi` on a tty, or `--menu` / `menu`).
 
     Keys: Up/Down move, Enter select, Esc back/quit (at the main menu), L switches
     Chinese/English.  Only the Wi-Fi password is typed; everything else is menus.
@@ -2401,7 +2401,7 @@ def interactive():
     if os.geteuid() != 0:
         die(t("not_root"))
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        die("interactive menu needs a terminal; use a subcommand (e.g. `p3aqtz status`)")
+        die("interactive menu needs a terminal; use a subcommand (e.g. `n2wifi status`)")
 
     term = _Term()
 
@@ -2415,7 +2415,7 @@ def interactive():
         except (SystemExit, Exception):
             pass
         cur = info.get("ssid") or t("not_connected")
-        return (lz("p3aqtz %s — Wi-Fi 管理", "p3aqtz %s — Wi-Fi manager") % VERSION,
+        return (lz("n2wifi %s — Wi-Fi 管理", "n2wifi %s — Wi-Fi manager") % VERSION,
                 lz("当前：%s    IP：%s", "Now: %s    IP: %s")
                 % (cur, info.get("ip") or "-"))
 
@@ -2650,7 +2650,7 @@ def main():
         print(usage())
         return
     if a[0] in ("-V", "--version", "version"):
-        print("p3aqtz " + VERSION)
+        print("n2wifi " + VERSION)
         return
     if a[0] in ("backend", "backends"):
         show_backend()

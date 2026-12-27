@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Offline exercise of `p3aqtz switch` -- no network, no writes.
+"""Offline exercise of `n2wifi switch` -- no network, no writes.
 
 The point of `switch` is that it activates a profile that is already on disk,
 so the three things worth proving are:
@@ -13,12 +13,12 @@ import importlib.util
 import os
 import sys
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/p3aqtz"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/n2wifi"
 if not os.path.exists(SRC):
     sys.exit("source not found: " + SRC)
 
-ldr = importlib.machinery.SourceFileLoader("p3aqtz", SRC)
-spec = importlib.util.spec_from_loader("p3aqtz", ldr)
+ldr = importlib.machinery.SourceFileLoader("n2wifi", SRC)
+spec = importlib.util.spec_from_loader("n2wifi", ldr)
 m = importlib.util.module_from_spec(spec)
 ldr.exec_module(m)
 

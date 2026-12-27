@@ -1,6 +1,6 @@
 # The tool itself has no extension and is executed through its shebang --
 # a CRLF here would break "#!/usr/bin/env python3".
-p3aqtz        text eol=lf
+n2wifi        text eol=lf
 *.sh          text eol=lf
 *.ps1         text eol=lf
 *.md          text eol=lf

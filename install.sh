@@ -1,5 +1,5 @@
 #!/bin/sh
-# install.sh -- install p3aqtz locally, or push it to a remote host over ssh.
+# install.sh -- install n2wifi locally, or push it to a remote host over ssh.
 #
 # Local install (the common case):
 #   ./install.sh                   # as root; adds python3 if it is missing
@@ -8,9 +8,9 @@
 # Remote push (Android phone, embedded board, any Linux box):
 #   ./install.sh root@192.168.1.50
 #   ./install.sh root@192.168.1.50 8022
-#   ./install.sh root@127.0.0.1 8022 /data/local/tmp/p3aqtz   # after: adb forward tcp:8022 tcp:8022
+#   ./install.sh root@127.0.0.1 8022 /data/local/tmp/n2wifi   # after: adb forward tcp:8022 tcp:8022
 #
-# Requirements: python3 (3.6+) on the target.  Nothing else -- p3aqtz drives
+# Requirements: python3 (3.6+) on the target.  Nothing else -- n2wifi drives
 # whatever the platform already has (nmcli / wpa_cli / iw / ip).  If python3
 # is missing this script installs it with whatever package manager the box
 # has (apk / apt / dnf / yum / pacman / zypper / xbps / opkg).
@@ -23,7 +23,7 @@ PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export PATH
 
 NO_DEPS=0
-case "${P3AQTZ_NO_DEPS:-0}" in 1|yes|true) NO_DEPS=1 ;; esac
+case "${N2WIFI_NO_DEPS:-0}" in 1|yes|true) NO_DEPS=1 ;; esac
 
 ARGS=""
 for a in "$@"; do
@@ -35,7 +35,7 @@ done
 # shellcheck disable=SC2086
 set -- $ARGS
 
-SRC=$(dirname "$0")/p3aqtz
+SRC=$(dirname "$0")/n2wifi
 [ -f "$SRC" ] || { echo "error: $SRC not found"; exit 1; }
 
 have_python() { command -v python3 >/dev/null 2>&1; }
@@ -43,7 +43,7 @@ have_python() { command -v python3 >/dev/null 2>&1; }
 # Every candidate is tried by absolute name through PATH, so this works on
 # busybox-based images that ship a stripped-down shell.
 install_python3() {
-    log=/tmp/p3aqtz-deps.log
+    log=/tmp/n2wifi-deps.log
     try() {
         pm=$1
         shift
@@ -114,13 +114,13 @@ need_python() {
     echo "       (no usable package manager, or no network / no package index)" >&2
     echo "       install it by hand, then re-run this script:" >&2
     echo "         apk add python3 / apt-get install -y python3 / pacman -S python" >&2
-    echo "       last attempt log: /tmp/p3aqtz-deps.log" >&2
+    echo "       last attempt log: /tmp/n2wifi-deps.log" >&2
     exit 1
 }
 
 # ---- local install ---------------------------------------------------------
 if [ -z "${1:-}" ]; then
-    DEST=${DEST:-/usr/local/bin/p3aqtz}
+    DEST=${DEST:-/usr/local/bin/n2wifi}
 
     if [ "$(id -u)" -ne 0 ]; then
         echo "error: run as root -- either 'sudo ./install.sh', or log in as root" >&2
@@ -131,23 +131,23 @@ if [ -z "${1:-}" ]; then
     need_python here
 
     install -m 755 "$SRC" "$DEST"
-    SHORT="$(dirname "$DEST")/p3aqtz"
+    SHORT="$(dirname "$DEST")/n2wifi"
     [ "$DEST" = "$SHORT" ] || ln -sf "$DEST" "$SHORT" || true
     echo "-> installed $DEST"
     "$DEST" --version
     echo "-> backend on this host:"
     "$DEST" backend || true
     echo ""
-    echo "ok: try 'p3aqtz status' / 'p3aqtz scan' / 'p3aqtz list'"
+    echo "ok: try 'n2wifi status' / 'n2wifi scan' / 'n2wifi list'"
     exit 0
 fi
 
 # ---- remote push -----------------------------------------------------------
 HOST=$1
 PORT=${2:-8022}
-DEST=${3:-/usr/local/bin/p3aqtz}
+DEST=${3:-/usr/local/bin/n2wifi}
 
-echo "-> scp p3aqtz to $HOST:$DEST (port $PORT)"
+echo "-> scp n2wifi to $HOST:$DEST (port $PORT)"
 scp -P "$PORT" "$SRC" "$HOST:$DEST"
 
 # The target has its own PATH (and possibly no python3), so the same treatment
@@ -185,7 +185,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 chmod 755 "$DEST"
-SHORT="$(dirname "$DEST")/p3aqtz"
+SHORT="$(dirname "$DEST")/n2wifi"
 [ "$DEST" = "$SHORT" ] || ln -sf "$DEST" "$SHORT" 2>/dev/null || true
 "$DEST" --version
 "$DEST" backend
@@ -197,4 +197,4 @@ else
     exit 1
 fi
 
-echo "ok: run 'p3aqtz --help' on the target"
+echo "ok: run 'n2wifi --help' on the target"
