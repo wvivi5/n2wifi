@@ -271,9 +271,22 @@ full-screen menu — no subcommands to remember:
 `p3aqtz` is a shortcut that behaves exactly like `p3aqtz` (`./install.sh` creates
 it next to the program). With no arguments both open the menu.
 
-Menu entries: status · saved networks · scan · switch to a saved network · join a
-new network (SSID picked from a fresh scan) · delete a saved network · backups /
-revert · last guard result.
+Menu entries: status · saved networks · scan nearby APs (pick & connect) · switch to
+a saved network · join a new network (pick SSID or type it) · delete a saved
+network · backups / revert · last guard result.
+
+**Scan and connect**: picking "Scan nearby APs" opens the fresh scan as a menu
+(signal / band / security / current-saved-open tags on one line). Move with
+↑/↓, press Enter on the network you want, type the password, press Enter — it
+connects:
+
+- already saved: no password, switches straight away
+- open networks: detected automatically, no password prompt
+- new network: password typed once (not echoed); Ctrl-C cancels
+- typing the SSID by hand: an empty password means an open network
+
+(Non-ASCII SSIDs used to show as `\xe7\x9f\xb3`-style escapes from `iw`; they are
+decoded now.)
 
 ### One-word launcher from a computer
 

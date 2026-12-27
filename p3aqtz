@@ -22,7 +22,7 @@ for _k in list(os.environ):
     if _k.startswith("N2WIFI_"):
         os.environ.setdefault("P3AQTZ_" + _k[len("N2WIFI_"):], os.environ[_k])
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 
 # --------------------------------------------------------------------------
 # i18n
@@ -1214,6 +1214,20 @@ def show_backend():
 # connection state (all backends)
 # --------------------------------------------------------------------------
 
+def ssid_decode(s):
+    """iw prints non-ASCII SSID bytes as \\xNN escapes; turn them back to text."""
+    if not s or "\\x" not in s:
+        return s
+    buf = bytearray()
+    for p in re.split(r"(\\x[0-9a-fA-F]{2})", s):
+        m = re.fullmatch(r"\\x([0-9a-fA-F]{2})", p or "")
+        if m:
+            buf.append(int(m.group(1), 16))
+        else:
+            buf.extend((p or "").encode("utf-8"))
+    return buf.decode("utf-8", "replace")
+
+
 def current_connection():
     """{ssid, signal, freq, ip} — NetworkManager first, then iw, then ip."""
     info = {}
@@ -1238,7 +1252,7 @@ def current_connection():
         if rc == 0:
             m = re.search(r"SSID:\s*(.+)", out)
             if m:
-                info["ssid"] = m.group(1).strip()
+                info["ssid"] = ssid_decode(m.group(1).strip())
             m = re.search(r"signal:\s*(.+)", out)
             if m:
                 info["signal"] = m.group(1).strip()
@@ -1339,7 +1353,7 @@ def parse_scan(text):
             if m:
                 cur["signal"] = float(m.group(1))
         elif s.startswith("SSID:"):
-            cur["ssid"] = s.split(":", 1)[1].strip()
+            cur["ssid"] = ssid_decode(s.split(":", 1)[1].strip())
         elif s.startswith("capability:"):
             cur["privacy"] = "Privacy" in s
         elif s.startswith("RSN:"):
@@ -2334,22 +2348,52 @@ def _tui_menu(term, header, entries):
             return None
 
 
-def scan_ssids_for_menu():
-    """Visible SSID names, strongest first (used by the join submenu)."""
+def scan_aps_for_menu():
+    """Fresh scan, one row per SSID (strongest AP wins), strongest first.
+
+    Each row: ssid, signal, pct, band, sec, open, saved, current.
+    """
     raw = None
     if have_iw():
         try:
             raw = parse_scan(iw_scan())
+            for a in raw:
+                a["sec"] = security_of(a)
         except SystemExit:
-            raw = None
+            raw = None          # iw present but unusable -> fall back to nmcli
     if raw is None and shutil.which("nmcli"):
         raw = nm_scan()
-    names = []
-    for b in sorted(raw or [], key=lambda b: -(b.get("signal") or -200)):
-        s = (b.get("ssid") or "").strip()
-        if s and s not in names:
-            names.append(s)
-    return names
+    best = {}
+    for b in raw or []:
+        name = (b.get("ssid") or "").strip()
+        if not name:
+            continue
+        if name not in best or (b.get("signal") or -200) > (best[name].get("signal") or -200):
+            best[name] = b
+    try:
+        saved = set(saved_networks())
+    except SystemExit:
+        saved = set()
+    try:
+        cur = current_connection().get("ssid")
+    except (SystemExit, Exception):
+        cur = None
+    rows = []
+    for name, b in best.items():
+        is_open = not (b.get("rsn") or b.get("wpa") or b.get("privacy"))
+        sec = t("sec_open") if is_open else (b.get("sec") or security_of(b))
+        rows.append({
+            "ssid": name,
+            "signal": b.get("signal"),
+            "pct": bool(b.get("pct")),
+            "band": band_of(b.get("freq")),
+            "sec": sec,
+            "open": is_open,
+            "saved": name in saved,
+            "current": name == cur,
+        })
+    rows.sort(key=lambda a: -(a["signal"] if a["signal"] is not None else -200))
+    return rows
 
 
 def interactive():
@@ -2410,13 +2454,84 @@ def interactive():
         ents.append(("← 返回", "← Back", None))
         return _tui_menu(term, simple_header(title_zh, title_en, sub_zh, sub_en), ents)
 
+    def fmt_ap(ap):
+        if ap["signal"] is None:
+            sig = "-"
+        elif ap["pct"]:
+            sig = "%d%%" % ap["signal"]
+        else:
+            sig = "%d dBm" % round(ap["signal"])
+        tags = []
+        if ap["current"]:
+            tags.append(lz("当前", "now"))
+        elif ap["saved"]:
+            tags.append(lz("已保存", "saved"))
+        if ap["open"]:
+            tags.append(lz("开放", "open"))
+        tail = ("   [" + ",".join(tags) + "]") if tags else ""
+        return "%-24s %9s  %-5s %-10s%s" % (ap["ssid"], sig, ap["band"], ap["sec"], tail)
+
+    def pick_ap(title_zh, title_en, sub_zh, sub_en, allow_manual=False):
+        try:
+            aps = scan_aps_for_menu()
+        except SystemExit:
+            aps = []
+        ents = []
+        for ap in aps:
+            label = fmt_ap(ap)
+            ents.append((label, label, ap))
+        if not aps:
+            ents.append((lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"),
+                         lz("（未扫到 AP，可选手动输入）", "(no APs found; type SSID manually)"), None))
+        if allow_manual:
+            ents.append(("手动输入 SSID…", "Type SSID manually…", "manual"))
+        ents.append(("← 返回", "← Back", None))
+        return _tui_menu(term, simple_header(title_zh, title_en, sub_zh, sub_en), ents)
+
+    def connect_flow(target, ap=None, allow_open_on_empty=False):
+        """Select a network -> (password) -> join.  Saved ones just switch."""
+        is_open = bool(ap and ap.get("open"))
+        if ap and ap.get("current"):
+            action(lambda: print(lz("已经连在「%s」上了", "Already connected to %s") % target))
+            return
+        if ap and ap.get("saved") and not is_open:
+            action(lambda: cmd_switch(target))
+            return
+        psk = None
+        if not is_open:
+            import getpass
+            term.leave()
+            if allow_open_on_empty:
+                prompt = lz("「%s」的密码（开放网络直接回车）: " % target,
+                            "Password for %s (Enter = open network): " % target)
+            else:
+                prompt = lz("「%s」的密码（直接回车取消）: " % target,
+                            "Password for %s (Enter = cancel): " % target)
+            cancelled = False
+            try:
+                psk = getpass.getpass(prompt).strip()
+            except EOFError:
+                psk = ""
+            except KeyboardInterrupt:
+                cancelled = True
+                psk = ""
+            term.enter()
+            if cancelled:
+                return
+            if not psk:
+                if allow_open_on_empty:
+                    is_open = True
+                else:
+                    return
+        action(lambda: cmd_join(target, psk, open_net=is_open))
+
     def main_entries():
         return [
             ("查看状态（SSID / 信号 / 频段 / IP）", "Status (SSID / signal / band / IP)", "status"),
             ("已保存的网络", "Saved networks", "list"),
-            ("扫描周边 AP", "Scan nearby APs", "scan"),
+            ("扫描周边 AP（上下选择并连接）", "Scan nearby APs (pick one to connect)", "scan"),
             ("切换到已保存的网络（免密码）", "Switch to a saved network (no password)", "switch"),
-            ("加入新网络（需要密码）", "Join a new network (password needed)", "join"),
+            ("加入新网络（选 SSID 或手动输入）", "Join a new network (pick or type SSID)", "join"),
             ("删除已保存的网络", "Delete a saved network", "delete"),
             ("备份 / 回滚", "Backups / revert", "backups"),
             ("上次切换守卫结果", "Last switch guard result", "guard"),
@@ -2438,7 +2553,12 @@ def interactive():
             elif sel == "list":
                 action(cmd_list)
             elif sel == "scan":
-                action(lambda: cmd_scan(False))
+                ap = pick_ap("扫描周边 AP — 选择要连接的网络",
+                             "Nearby APs — pick one to connect",
+                             "↑/↓ 选网络，回车后输入密码，再回车即连接",
+                             "Up/Down picks a network; Enter asks for the password, Enter connects")
+                if isinstance(ap, dict):
+                    connect_flow(ap["ssid"], ap)
             elif sel == "guard":
                 action(cmd_guard)
             elif sel == "switch":
@@ -2463,45 +2583,22 @@ def interactive():
                     if conf:
                         action(lambda: cmd_del(target))
             elif sel == "join":
-                try:
-                    names = scan_ssids_for_menu()
-                except SystemExit:
-                    names = []
-                ents = [(s, s, s) for s in names]
-                ents.append(("手动输入 SSID…", "Type SSID manually…", "__manual__"))
-                ents.append(("← 返回", "← Back", None))
-                target = _tui_menu(term, simple_header(
-                    "加入新网络 — 选择 SSID", "Join a new network — choose SSID",
-                    "列表来自刚才的扫描；扫不到就选「手动输入」",
-                    "Listed from a fresh scan; pick manual entry if missing"),
-                    ents)
-                if target == "__manual__":
+                ap = pick_ap("加入新网络 — 选择 SSID",
+                             "Join a new network — choose SSID",
+                             "↑/↓ 选扫到的网络，或选「手动输入」",
+                             "Up/Down picks a scanned network, or type the SSID by hand",
+                             allow_manual=True)
+                if ap == "manual":
                     term.leave()
                     try:
                         target = input(lz("SSID: ", "SSID: ")).strip()
                     except (EOFError, KeyboardInterrupt):
                         target = ""
                     term.enter()
-                if not target:
-                    continue
-                mode = _tui_menu(term, simple_header(
-                    "加入「%s」" % target, 'Join "%s"' % target,
-                    "选密码方式", "How to authenticate"), [
-                    ("输入密码（WPA/WPA2）", "Enter password (WPA/WPA2)", "psk"),
-                    ("开放网络（无密码）", "Open network (no password)", "open"),
-                    ("← 返回", "← Back", None)])
-                if mode == "psk":
-                    import getpass
-                    term.leave()
-                    try:
-                        psk = getpass.getpass(lz("密码: ", "Password: ")).strip()
-                    except (EOFError, KeyboardInterrupt):
-                        psk = ""
-                    term.enter()
-                    if psk:
-                        action(lambda: cmd_join(target, psk))
-                elif mode == "open":
-                    action(lambda: cmd_join(target, None, open_net=True))
+                    if target:
+                        connect_flow(target, None, allow_open_on_empty=True)
+                elif isinstance(ap, dict):
+                    connect_flow(ap["ssid"], ap)
             elif sel == "backups":
                 sub = _tui_menu(term, simple_header(
                     "备份 / 回滚", "Backups / revert",
