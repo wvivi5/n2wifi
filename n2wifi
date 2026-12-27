@@ -17,7 +17,7 @@ import sys
 import time
 import unicodedata
 
-VERSION = "2.1.4"
+VERSION = "2.2.0"
 
 # --------------------------------------------------------------------------
 # i18n
@@ -34,6 +34,7 @@ Backends (auto-detected, override with N2WIFI_BACKEND):
   wpa              wpa_supplicant   (Debian/Raspbian/pmOS/embedded)
 
 Usage:
+  n2wifi                        interactive menu (same as --menu)
   n2wifi backend                 which backend was detected, and why
   n2wifi list                    list saved networks
   n2wifi status                  current SSID / signal / band / IP
@@ -208,6 +209,7 @@ M["zh"] = {
   wpa              wpa_supplicant（Debian/Raspbian/pmOS/嵌入式）
 
 用法：
+  n2wifi                        交互菜单（等同 --menu）
   n2wifi backend                 显示检测到的后端和判断依据
   n2wifi list                    列出已保存的网络
   n2wifi status                  当前 SSID / 信号 / 频段 / IP
@@ -2210,6 +2212,313 @@ def guarded_activate(b, ssid, old_ssid, snap, timeout=None, check="ip",
 
 
 # --------------------------------------------------------------------------
+# interactive menu
+# --------------------------------------------------------------------------
+
+class _Term:
+    """Alternate-screen + cbreak helper used by the interactive menu."""
+
+    def __init__(self):
+        import termios
+        self.termios = termios
+        self.fd = sys.stdin.fileno()
+        self.old = termios.tcgetattr(self.fd)
+        self.active = False
+
+    def enter(self):
+        import tty
+        tty.setcbreak(self.fd)
+        sys.stdout.write("\x1b[?1049h\x1b[?25l")
+        sys.stdout.flush()
+        self.active = True
+
+    def leave(self):
+        if not self.active:
+            return
+        sys.stdout.write("\x1b[?25h\x1b[?1049l")
+        sys.stdout.flush()
+        self.termios.tcsetattr(self.fd, self.termios.TCSADRAIN, self.old)
+        self.active = False
+
+
+def _read_key(fd):
+    """Decode one keypress: up/down/enter/esc or a single character."""
+    import select
+    try:
+        ch = os.read(fd, 1)
+    except OSError:
+        return None
+    if not ch:
+        return None
+    if ch == b"\x1b":
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if not r:
+            return "esc"
+        c1 = os.read(fd, 1)
+        if c1 in (b"[", b"O"):
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if not r:
+                return "esc"
+            c2 = os.read(fd, 1)
+            return {
+                b"A": "up", b"B": "down", b"C": "right", b"D": "left",
+                b"H": "home", b"F": "end",
+            }.get(c2, "other")
+        return "other"
+    if ch in (b"\r", b"\n"):
+        return "enter"
+    if ch == b"\x03":
+        raise KeyboardInterrupt
+    if ch == b"\x04":
+        return "esc"
+    s = ch.decode("utf-8", "ignore")
+    if s == "k":
+        return "up"
+    if s == "j":
+        return "down"
+    return s
+
+
+def _tui_menu(term, header, entries):
+    """Full-screen menu: Up/Down move, Enter select, Esc back, L switches language.
+
+    header is a callable returning (title, subtitle); entries is a list of
+    (zh_label, en_label, value).  Returns the selected value, or None on Esc.
+    """
+    global LANG
+    idx = 0
+    n = len(entries)
+    out = sys.stdout
+    while True:
+        title, sub = header()
+        out.write("\x1b[H\x1b[2J")
+        out.write("\x1b[1m" + title + "\x1b[0m\r\n")
+        if sub:
+            out.write("\x1b[2m" + sub + "\x1b[0m\r\n")
+        out.write("\r\n")
+        for i, (zh, en, _v) in enumerate(entries):
+            label = zh if LANG == "zh" else en
+            if i == idx:
+                out.write("\x1b[7m > " + label + " \x1b[0m\r\n")
+            else:
+                out.write("   " + label + "\r\n")
+        out.write("\r\n")
+        hint = ("↑/↓ 移动   Enter 确定   Esc 返回   L 中/英"
+                if LANG == "zh" else
+                "Up/Down move   Enter select   Esc back   L language")
+        out.write("\x1b[2m" + hint + "\x1b[0m")
+        out.flush()
+
+        k = _read_key(term.fd)
+        if k == "up":
+            idx = (idx - 1) % n
+        elif k == "down":
+            idx = (idx + 1) % n
+        elif k == "enter":
+            return entries[idx][2]
+        elif k == "esc":
+            return None
+        elif k in ("l", "L"):
+            LANG = "en" if LANG == "zh" else "zh"
+        elif k is None:
+            return None
+
+
+def scan_ssids_for_menu():
+    """Visible SSID names, strongest first (used by the join submenu)."""
+    raw = None
+    if have_iw():
+        try:
+            raw = parse_scan(iw_scan())
+        except SystemExit:
+            raw = None
+    if raw is None and shutil.which("nmcli"):
+        raw = nm_scan()
+    names = []
+    for b in sorted(raw or [], key=lambda b: -(b.get("signal") or -200)):
+        s = (b.get("ssid") or "").strip()
+        if s and s not in names:
+            names.append(s)
+    return names
+
+
+def interactive():
+    """Interactive menu front end (`n2wifi` on a tty, or `--menu` / `menu`).
+
+    Keys: Up/Down move, Enter select, Esc back/quit (at the main menu), L switches
+    Chinese/English.  Only the Wi-Fi password is typed; everything else is menus.
+    """
+    global LANG
+    if os.geteuid() != 0:
+        die(t("not_root"))
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        die("interactive menu needs a terminal; use a subcommand (e.g. `n2wifi status`)")
+
+    term = _Term()
+
+    def lz(zh, en):
+        return zh if LANG == "zh" else en
+
+    def main_header():
+        info = {}
+        try:
+            info = current_connection()
+        except (SystemExit, Exception):
+            pass
+        cur = info.get("ssid") or t("not_connected")
+        return (lz("n2wifi %s — Wi-Fi 管理", "n2wifi %s — Wi-Fi manager") % VERSION,
+                lz("当前：%s    IP：%s", "Now: %s    IP: %s")
+                % (cur, info.get("ip") or "-"))
+
+    def simple_header(title_zh, title_en, sub_zh="", sub_en=""):
+        return lambda: (lz(title_zh, title_en), lz(sub_zh, sub_en))
+
+    def action(fn):
+        """Run a subcommand on the normal screen, then wait for Enter."""
+        term.leave()
+        try:
+            fn()
+        except SystemExit:
+            pass
+        except KeyboardInterrupt:
+            print()
+        try:
+            input(lz("\n回车返回菜单...", "\nEnter to return to the menu..."))
+        except (EOFError, KeyboardInterrupt):
+            pass
+        term.enter()
+
+    def pick_saved(title_zh, title_en, sub_zh, sub_en):
+        try:
+            nets = saved_networks()
+        except SystemExit:
+            return None
+        if not nets:
+            action(lambda: print(t("no_saved")))
+            return None
+        ents = [(s, s, s) for s in nets]
+        ents.append(("← 返回", "← Back", None))
+        return _tui_menu(term, simple_header(title_zh, title_en, sub_zh, sub_en), ents)
+
+    def main_entries():
+        return [
+            ("查看状态（SSID / 信号 / 频段 / IP）", "Status (SSID / signal / band / IP)", "status"),
+            ("已保存的网络", "Saved networks", "list"),
+            ("扫描周边 AP", "Scan nearby APs", "scan"),
+            ("切换到已保存的网络（免密码）", "Switch to a saved network (no password)", "switch"),
+            ("加入新网络（需要密码）", "Join a new network (password needed)", "join"),
+            ("删除已保存的网络", "Delete a saved network", "delete"),
+            ("备份 / 回滚", "Backups / revert", "backups"),
+            ("上次切换守卫结果", "Last switch guard result", "guard"),
+            ("语言：中文 → English", "Language: English → 中文", "lang"),
+            ("退出", "Quit", "quit"),
+        ]
+
+    try:
+        term.enter()
+        while True:
+            sel = _tui_menu(term, main_header, main_entries())
+            if sel is None or sel == "quit":
+                break
+            if sel == "lang":
+                LANG = "en" if LANG == "zh" else "zh"
+                continue
+            if sel == "status":
+                action(cmd_status)
+            elif sel == "list":
+                action(cmd_list)
+            elif sel == "scan":
+                action(lambda: cmd_scan(False))
+            elif sel == "guard":
+                action(cmd_guard)
+            elif sel == "switch":
+                target = pick_saved(
+                    "切换到已保存的网络", "Switch to a saved network",
+                    "Enter 立即切换；切换时 ssh 可能断 30~60 秒",
+                    "Enter activates it now; ssh may drop for 30-60 s")
+                if target:
+                    action(lambda: cmd_switch(target))
+            elif sel == "delete":
+                target = pick_saved(
+                    "删除已保存的网络", "Delete a saved network",
+                    "只删配置记录，不会影响当前已连接的链路",
+                    "Removes the saved profile only; the live link is untouched")
+                if target:
+                    conf = _tui_menu(term, simple_header(
+                        "确认删除「%s」？" % target, 'Delete "%s"?' % target,
+                        "会先自动备份，可用「备份 / 回滚」恢复",
+                        "A backup is taken first; restore from Backups / revert"),
+                        [("否，返回", "No, back", None),
+                         ("是，删除", "Yes, delete", True)])
+                    if conf:
+                        action(lambda: cmd_del(target))
+            elif sel == "join":
+                try:
+                    names = scan_ssids_for_menu()
+                except SystemExit:
+                    names = []
+                ents = [(s, s, s) for s in names]
+                ents.append(("手动输入 SSID…", "Type SSID manually…", "__manual__"))
+                ents.append(("← 返回", "← Back", None))
+                target = _tui_menu(term, simple_header(
+                    "加入新网络 — 选择 SSID", "Join a new network — choose SSID",
+                    "列表来自刚才的扫描；扫不到就选「手动输入」",
+                    "Listed from a fresh scan; pick manual entry if missing"),
+                    ents)
+                if target == "__manual__":
+                    term.leave()
+                    try:
+                        target = input(lz("SSID: ", "SSID: ")).strip()
+                    except (EOFError, KeyboardInterrupt):
+                        target = ""
+                    term.enter()
+                if not target:
+                    continue
+                mode = _tui_menu(term, simple_header(
+                    "加入「%s」" % target, 'Join "%s"' % target,
+                    "选密码方式", "How to authenticate"), [
+                    ("输入密码（WPA/WPA2）", "Enter password (WPA/WPA2)", "psk"),
+                    ("开放网络（无密码）", "Open network (no password)", "open"),
+                    ("← 返回", "← Back", None)])
+                if mode == "psk":
+                    import getpass
+                    term.leave()
+                    try:
+                        psk = getpass.getpass(lz("密码: ", "Password: ")).strip()
+                    except (EOFError, KeyboardInterrupt):
+                        psk = ""
+                    term.enter()
+                    if psk:
+                        action(lambda: cmd_join(target, psk))
+                elif mode == "open":
+                    action(lambda: cmd_join(target, None, open_net=True))
+            elif sel == "backups":
+                sub = _tui_menu(term, simple_header(
+                    "备份 / 回滚", "Backups / revert",
+                    "每次写入前的配置都会自动备份",
+                    "Every write leaves an automatic backup"), [
+                    ("查看备份列表（只读）", "Show backup list (read-only)", "show"),
+                    ("回滚到最新备份", "Revert to the newest backup", "revert"),
+                    ("← 返回", "← Back", None)])
+                if sub == "show":
+                    action(cmd_backups)
+                elif sub == "revert":
+                    conf = _tui_menu(term, simple_header(
+                        "确认回滚到最新备份？", "Revert to the newest backup?",
+                        "会覆盖当前 Wi-Fi 配置并重载框架",
+                        "Overwrites the current Wi-Fi config and reloads the framework"),
+                        [("否，返回", "No, back", None),
+                         ("是，回滚", "Yes, revert", True)])
+                    if conf:
+                        action(cmd_revert)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        term.leave()
+        print(lz("已退出。", "Bye."))
+
+
+# --------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------
 
@@ -2226,7 +2535,16 @@ def main():
         LANG = val
         del a[i:i + 2]
 
-    if not a or a[0] in ("-h", "--help", "help"):
+    if "--menu" in a or (a and a[0] == "menu"):
+        interactive()
+        return
+    if not a:
+        if sys.stdin.isatty():
+            interactive()
+            return
+        print(usage())
+        return
+    if a[0] in ("-h", "--help", "help"):
         print(usage())
         return
     if a[0] in ("-V", "--version", "version"):

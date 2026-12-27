@@ -258,6 +258,23 @@ n2wifi switch "SiteB-5G"
 After a reboot the machine reconnects on its own — the config is the platform's own store,
 nothing is injected at boot.
 
+## Interactive menu
+
+Run `n2wifi` with no arguments on a terminal (or `n2wifi --menu`) for a
+full-screen menu — no subcommands to remember:
+
+- **Up / Down** move the cursor, **Enter** selects, **Esc** goes back
+  (at the main menu, Esc quits)
+- **L** switches the interface between 中文 and English on the spot
+- everything is menu-driven; only the Wi-Fi password is typed (not echoed)
+
+`p3aqtz` is a shortcut that behaves exactly like `n2wifi` (`./install.sh` creates
+it next to the program). With no arguments both open the menu.
+
+Menu entries: status · saved networks · scan · switch to a saved network · join a
+new network (SSID picked from a fresh scan) · delete a saved network · backups /
+revert · last guard result.
+
 ## Commands
 
 | Command | What it does |

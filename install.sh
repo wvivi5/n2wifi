@@ -131,6 +131,8 @@ if [ -z "${1:-}" ]; then
     need_python here
 
     install -m 755 "$SRC" "$DEST"
+    SHORT="$(dirname "$DEST")/p3aqtz"
+    [ "$DEST" = "$SHORT" ] || ln -sf "$DEST" "$SHORT" || true
     echo "-> installed $DEST"
     "$DEST" --version
     echo "-> backend on this host:"
@@ -183,6 +185,8 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 chmod 755 "$DEST"
+SHORT="$(dirname "$DEST")/p3aqtz"
+[ "$DEST" = "$SHORT" ] || ln -sf "$DEST" "$SHORT" 2>/dev/null || true
 "$DEST" --version
 "$DEST" backend
 TARGET
