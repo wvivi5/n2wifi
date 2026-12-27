@@ -1,4 +1,4 @@
-# n2wifi
+# p3aqtz
 
 **不开屏，从命令行管理 WiFi —— 扫描、添加、切换、回滚，全程不用碰屏幕。**
 同一个文件，同时支持 **Android**、**NetworkManager** 发行版和纯 **wpa_supplicant** 系统。
@@ -6,7 +6,7 @@
 [English](README.md)
 
 ```
-$ n2wifi scan
+$ p3aqtz scan
 扫到 2 个 AP（2 个不同 SSID）：
   信号      频段  信道  加密        SSID
   -55 dBm   5G    36    WPA/WPA2    SiteA-5G   [当前,associated]
@@ -16,7 +16,7 @@ $ n2wifi scan
 同一条命令，在一台没装 `iw` 的 NetworkManager 机器上（信号改按百分比显示）：
 
 ```
-$ n2wifi scan
+$ p3aqtz scan
 扫到 31 个 AP（28 个不同 SSID）：
   信号      频段  信道  加密        SSID
   100%      2.4G  6     WPA1 WPA2   HomeNet
@@ -33,7 +33,7 @@ $ n2wifi scan
 常规做法是 `wpa_cli`，可部分厂商 ROM（尤其是 MIUI）的 `wpa_supplicant` 控制口
 **对第三方客户端完全不回包**：`PING`、`STATUS`、`SCAN` 全部超时，`wpa_cli` 直接废掉。
 
-`n2wifi` 走另一条路：直接改系统自己的 WiFi 配置存储 `WifiConfigStore.xml`，
+`p3aqtz` 走另一条路：直接改系统自己的 WiFi 配置存储 `WifiConfigStore.xml`，
 再让 Android 框架重新加载它。不需要屏幕、不碰 `wpa_supplicant` 控制口、不用 Xposed、不装 APK。
 
 在普通 Linux 上，同一套命令驱动系统里真正干活的组件：NetworkManager 管着网卡就用 `nmcli`，
@@ -48,8 +48,8 @@ $ n2wifi scan
 | `nm` | NetworkManager（Debian/Ubuntu/Fedora/Arch 的桌面与服务器、postmarketOS） | `nmcli connection` 档案，位于 `/etc/NetworkManager/system-connections/` | 重新激活连接，1~3 秒 |
 | `wpa` | wpa_supplicant（Raspbian Lite、pmOS、嵌入式、Android ≤6） | `wpa_supplicant.conf`，或活的控制口 | `wpa_cli reconfigure`，通常不到 1 秒 |
 
-按上表顺序检测，命中即止；`n2wifi backend` 会打出选了哪个、依据是什么。
-可以用 `N2WIFI_BACKEND=android|nm|wpa` 强制指定。
+按上表顺序检测，命中即止；`p3aqtz backend` 会打出选了哪个、依据是什么。
+可以用 `P3AQTZ_BACKEND=android|nm|wpa` 强制指定。
 
 ## 功能
 
@@ -74,7 +74,7 @@ $ n2wifi scan
 | **实测通过（wpa）** | Debian 主机 + 造的 `wpa_supplicant.conf`：`list`、`add`、`del`、`backups`、`revert` |
 | **预期可用** | Android 7.0 ~ 10（配置存储的位置和格式都一样）；任何带 NetworkManager ≥1.10 或 wpa_supplicant ≥2.6 的发行版 |
 | **Android 11+** | 自动识别 `/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml`。格式仍是同一套 `WifiConfigStoreData` XML，应该能用，但**尚未实测** |
-| **不支持** | Android ≤ 6（改用 `N2WIFI_BACKEND=wpa`）、非 root、把 WiFi 配置放在别处的 ROM |
+| **不支持** | Android ≤ 6（改用 `P3AQTZ_BACKEND=wpa`）、非 root、把 WiFi 配置放在别处的 ROM |
 
 运行环境要求：
 
@@ -85,46 +85,46 @@ $ n2wifi scan
 - `/proc` 已挂载
 
 没有 WiFi 硬件也能用：`add` / `del` 不需要网卡，只有 `scan` / `status` 需要。
-自动探测选错网卡时用 `N2WIFI_IFACE=wlp3s0` 指定。
+自动探测选错网卡时用 `P3AQTZ_IFACE=wlp3s0` 指定。
 
 ## 安装
 
 一条命令（root 下执行；**缺 python3 会自己装**）：
 
 ```sh
-curl -fsSL https://codeload.github.com/wvivi5/n2wifi/tar.gz/refs/heads/main \
-  | tar xz -C /tmp && sh /tmp/n2wifi-main/install.sh
+curl -fsSL https://codeload.github.com/wvivi5/p3aqtz/tar.gz/refs/heads/main \
+  | tar xz -C /tmp && sh /tmp/p3aqtz-main/install.sh
 ```
 
-`n2wifi` 本体是一个文件，但装它需要 python3。目标机上没有的话，`install.sh`
+`p3aqtz` 本体是一个文件，但装它需要 python3。目标机上没有的话，`install.sh`
 会自己用这台机器已有的包管理器装上（`apk` / `apt` / `dnf` / `yum` / `pacman` /
 `zypper` / `xbps` / `opkg` 全认），装完继续，不会中途让你去手动补依赖。
-不想让它动系统包就加 `--no-deps`（或 `N2WIFI_NO_DEPS=1`），它会停下来告诉你
+不想让它动系统包就加 `--no-deps`（或 `P3AQTZ_NO_DEPS=1`），它会停下来告诉你
 该敲哪条命令。
 
 ### 0. 直接从 GitHub 装（手上没有仓库副本）
 
-`n2wifi` 只有一个文件，但**不建议**用 `raw.githubusercontent.com` 那行 curl ——
+`p3aqtz` 只有一个文件，但**不建议**用 `raw.githubusercontent.com` 那行 curl ——
 这个域名在国内经常被 RST（`curl: (35) Recv failure: Connection reset by peer`），
 而且它只解析出 IPv6 的时候更会直接失败。用下面几条中的任意一条：
 
 **0a. 下 release 里的包（不依赖 git，也不碰 raw 域名）**
 
-[Releases](https://github.com/wvivi5/n2wifi/releases/latest) 上有整包和单文件，
+[Releases](https://github.com/wvivi5/p3aqtz/releases/latest) 上有整包和单文件，
 最省事的是整包，解压就能装：
 
 ```sh
-curl -fL https://github.com/wvivi5/n2wifi/releases/latest/download/n2wifi-2.1.4.tar.gz | tar xz
-cd n2wifi-2.1.4 && ./install.sh
+curl -fL https://github.com/wvivi5/p3aqtz/releases/latest/download/p3aqtz-2.1.4.tar.gz | tar xz
+cd p3aqtz-2.1.4 && ./install.sh
 ```
 
-只要工具本身、连 `install.sh` 都不想跑的话，就下那个单独的 `n2wifi` 文件丢进 `PATH` 即可。
+只要工具本身、连 `install.sh` 都不想跑的话，就下那个单独的 `p3aqtz` 文件丢进 `PATH` 即可。
 
 **A. 有 `git`（推荐，一次 clone 之后还能 `git pull` 升级）**
 
 ```sh
-git clone --depth 1 https://github.com/wvivi5/n2wifi.git
-cd n2wifi && ./install.sh          # 已经是 root 就直接跑，不用 sudo
+git clone --depth 1 https://github.com/wvivi5/p3aqtz.git
+cd p3aqtz && ./install.sh          # 已经是 root 就直接跑，不用 sudo
 ```
 
 clone 有时会失败在 HTTP/2 上（`RPC failed; curl 16 Error in the HTTP2 framing
@@ -132,7 +132,7 @@ layer` / `fatal: expected flush after ref listing`），这是网络层的问题
 敲错了。退到 HTTP/1.1 再试，体积很小，慢一点无所谓：
 
 ```sh
-git -c http.version=HTTP/1.1 clone --depth 1 https://github.com/wvivi5/n2wifi.git
+git -c http.version=HTTP/1.1 clone --depth 1 https://github.com/wvivi5/p3aqtz.git
 ```
 
 还不行就直接走下面的 B（tarball 只有 47 KB）。
@@ -143,38 +143,38 @@ git -c http.version=HTTP/1.1 clone --depth 1 https://github.com/wvivi5/n2wifi.gi
 **B. 没有 `git`** —— 从 `codeload`（GitHub 的打包下载域名，通常通）拿 tarball：
 
 ```sh
-curl -fsSL -o /tmp/n2wifi.tgz \
-  https://codeload.github.com/wvivi5/n2wifi/tar.gz/refs/heads/main
-mkdir -p /tmp/n2wifi && tar xzf /tmp/n2wifi.tgz -C /tmp/n2wifi --strip-components=1
-sudo /tmp/n2wifi/install.sh
+curl -fsSL -o /tmp/p3aqtz.tgz \
+  https://codeload.github.com/wvivi5/p3aqtz/tar.gz/refs/heads/main
+mkdir -p /tmp/p3aqtz && tar xzf /tmp/p3aqtz.tgz -C /tmp/p3aqtz --strip-components=1
+sudo /tmp/p3aqtz/install.sh
 ```
 
 装完确认：
 
 ```sh
-n2wifi --version && n2wifi backend
+p3aqtz --version && p3aqtz backend
 ```
 
 升级就是重跑上面那条（`git pull` 或重新下 tarball）；配置文件、`.n2bak-*`
 备份、`.n2snap-*` 快照都不会被动。
 
-> 别只下 `install.sh`：它要读**同目录**下的 `n2wifi`，单独下会直接报
-> `error: ./n2wifi not found`。
+> 别只下 `install.sh`：它要读**同目录**下的 `p3aqtz`，单独下会直接报
+> `error: ./p3aqtz not found`。
 >
 > 如果你那边 `raw.githubusercontent.com` 恰好能通，也可以直接拿单文件：
-> `sudo curl -4 -fsSL -o /usr/local/bin/n2wifi https://raw.githubusercontent.com/wvivi5/n2wifi/main/n2wifi && sudo chmod 755 /usr/local/bin/n2wifi`
+> `sudo curl -4 -fsSL -o /usr/local/bin/p3aqtz https://raw.githubusercontent.com/wvivi5/p3aqtz/main/p3aqtz && sudo chmod 755 /usr/local/bin/p3aqtz`
 
 ### A. 装在本机（已经有仓库副本：git clone 或解压 zip 之后）
 
 ```sh
-sudo ./install.sh          # 装到 /usr/local/bin/n2wifi，并打印检测到的后端
+sudo ./install.sh          # 装到 /usr/local/bin/p3aqtz，并打印检测到的后端
 ```
 
 或者手动：
 
 ```sh
-sudo install -m 755 n2wifi /usr/local/bin/n2wifi
-n2wifi backend             # 看看它识别成了什么
+sudo install -m 755 p3aqtz /usr/local/bin/p3aqtz
+p3aqtz backend             # 看看它识别成了什么
 ```
 
 ### B. 走 ssh（手机已经连着 WiFi）
@@ -186,8 +186,8 @@ n2wifi backend             # 看看它识别成了什么
 或者手动：
 
 ```sh
-scp -P 8022 n2wifi root@192.168.1.50:/usr/local/bin/n2wifi
-ssh -p 8022 root@192.168.1.50 'chmod 755 /usr/local/bin/n2wifi && n2wifi --version'
+scp -P 8022 p3aqtz root@192.168.1.50:/usr/local/bin/p3aqtz
+ssh -p 8022 root@192.168.1.50 'chmod 755 /usr/local/bin/p3aqtz && p3aqtz --version'
 ```
 
 ### C. 还没配 WiFi —— 用 USB 先打通（先有鸡还是先有蛋）
@@ -196,8 +196,8 @@ ssh -p 8022 root@192.168.1.50 'chmod 755 /usr/local/bin/n2wifi && n2wifi --versi
 
 ```sh
 adb forward tcp:8022 tcp:8022
-scp -P 8022 n2wifi root@127.0.0.1:/usr/local/bin/n2wifi
-ssh -p 8022 root@127.0.0.1 'chmod 755 /usr/local/bin/n2wifi && n2wifi scan'
+scp -P 8022 p3aqtz root@127.0.0.1:/usr/local/bin/p3aqtz
+ssh -p 8022 root@127.0.0.1 'chmod 755 /usr/local/bin/p3aqtz && p3aqtz scan'
 ```
 
 Windows 一条命令：
@@ -219,35 +219,35 @@ Windows 一条命令：
 ## 快速上手
 
 ```sh
-n2wifi backend                   # 先看检测到哪个后端 / 哪个配置文件 / 哪块网卡
-n2wifi scan                      # 周边有什么
-n2wifi add "SiteB-5G" "password" # 先存进去（不影响当前连接）
-n2wifi apply                     # 让后端用它
+p3aqtz backend                   # 先看检测到哪个后端 / 哪个配置文件 / 哪块网卡
+p3aqtz scan                      # 周边有什么
+p3aqtz add "SiteB-5G" "password" # 先存进去（不影响当前连接）
+p3aqtz apply                     # 让后端用它
 ```
 
 想立刻切过去，一条命令：
 
 ```sh
-n2wifi join "SiteB-5G" "password"
+p3aqtz join "SiteB-5G" "password"
 ```
 
 如果这个网络**之前已经 `add` 过**，就不用再敲密码，直接切：
 
 ```sh
-n2wifi switch "SiteB-5G"
+p3aqtz switch "SiteB-5G"
 ```
 
 重启之后机器会自己连回来 —— 因为写的是系统自己的配置存储，开机不需要任何注入。
 
 ## 交互菜单
 
-在终端里**不带参数**运行 `n2wifi`（或 `n2wifi --menu`）进入全屏菜单，不用记子命令：
+在终端里**不带参数**运行 `p3aqtz`（或 `p3aqtz --menu`）进入全屏菜单，不用记子命令：
 
 - **↑ / ↓** 移动光标，**Enter** 确定，**Esc** 返回（在主菜单按 Esc 直接退出）
 - **L** 当场切换 中文 / English 界面
 - 全程上下回车选择，只有输 Wi-Fi 密码时才需要打字（不回显）
 
-`p3aqtz` 是 `n2wifi` 的快捷方式（`./install.sh` 会建在程序旁边），行为完全一样；
+`p3aqtz` 是 `p3aqtz` 的快捷方式（`./install.sh` 会建在程序旁边），行为完全一样；
 不带参数运行就是打开菜单。
 
 菜单项：状态 · 已保存的网络 · 扫描周边 · 切换到已保存的网络 · 加入新网络（SSID 从
@@ -266,28 +266,28 @@ n2wifi switch "SiteB-5G"
 
 | 命令 | 作用 |
 |---|---|
-| `n2wifi backend` | 显示检测到的后端、用的配置文件、网卡，以及判断依据 |
-| `n2wifi list` | 列出已保存的网络，标出当前连的那个 |
-| `n2wifi status` | 当前 SSID / 信号 / 频段 / IP + 已保存列表 |
-| `n2wifi ip` | 只打印 IPv4 地址（未连接退出码 2），给脚本用 |
-| `n2wifi scan` | 扫周边 AP：信号 / 频段 / 信道 / 加密；同名合并取最强 |
-| `n2wifi scan --all` | 同上，但按 BSSID 全列（看一个 SSID 有几个 AP / 漫游点） |
-| `n2wifi add <SSID> <密码>` | 写入配置（下次重载/重启生效），会做密码长度校验 |
-| `n2wifi add <SSID> --open` | 加一个开放网络 |
-| `n2wifi join <SSID> <密码>` | `add` + `apply`，切坏了自动自救（见下节） |
-| `n2wifi switch <SSID>` | 切到**已保存**的网络，不用再输密码；同一套自救/回滚 |
-| `n2wifi del <SSID>` | 删除某个已保存网络（需要 `apply` 才生效） |
-| `n2wifi apply` | 让后端重新加载配置（代价见上面的后端表） |
-| `n2wifi guard` | 上一次 `join` 的守卫判了什么、为什么 |
-| `n2wifi backups` | 列出自动备份 |
-| `n2wifi revert [文件]` | 用备份恢复（默认最新），之后 `apply` |
+| `p3aqtz backend` | 显示检测到的后端、用的配置文件、网卡，以及判断依据 |
+| `p3aqtz list` | 列出已保存的网络，标出当前连的那个 |
+| `p3aqtz status` | 当前 SSID / 信号 / 频段 / IP + 已保存列表 |
+| `p3aqtz ip` | 只打印 IPv4 地址（未连接退出码 2），给脚本用 |
+| `p3aqtz scan` | 扫周边 AP：信号 / 频段 / 信道 / 加密；同名合并取最强 |
+| `p3aqtz scan --all` | 同上，但按 BSSID 全列（看一个 SSID 有几个 AP / 漫游点） |
+| `p3aqtz add <SSID> <密码>` | 写入配置（下次重载/重启生效），会做密码长度校验 |
+| `p3aqtz add <SSID> --open` | 加一个开放网络 |
+| `p3aqtz join <SSID> <密码>` | `add` + `apply`，切坏了自动自救（见下节） |
+| `p3aqtz switch <SSID>` | 切到**已保存**的网络，不用再输密码；同一套自救/回滚 |
+| `p3aqtz del <SSID>` | 删除某个已保存网络（需要 `apply` 才生效） |
+| `p3aqtz apply` | 让后端重新加载配置（代价见上面的后端表） |
+| `p3aqtz guard` | 上一次 `join` 的守卫判了什么、为什么 |
+| `p3aqtz backups` | 列出自动备份 |
+| `p3aqtz revert [文件]` | 用备份恢复（默认最新），之后 `apply` |
 | `--lang en\|zh` | 输出语言（默认看 `LANG`，都没有就用英文） |
 
 退出码：`0` 成功，`1` 出错，`2` 未连接（`ip`）。
 
 ## 把一台机器的 WiFi 复制到其它机器
 
-`sync_wifi.sh` 不是 n2wifi 的子命令，是个配套脚本：从一台已经配好网的机器（通常是网关）读出所有无线档案的
+`sync_wifi.sh` 不是 p3aqtz 的子命令，是个配套脚本：从一台已经配好网的机器（通常是网关）读出所有无线档案的
 SSID / 密码 / 优先级，再逐台下发到别的机器。
 
 ```sh
@@ -299,7 +299,7 @@ sh sync_wifi.sh --from max1     # 换源机，默认 rn4x
 - 幂等：已有档案用 `nmcli connection modify` 改密码和优先级，没有的才 `add`，反复跑没副作用。
 - **只改档案，不 `up`** —— 不会切断目标机当前的 ssh；`autoconnect=yes` 开着，下次掉线自动按优先级挑网。
 - 优先级沿用源机的值：通常 5G 给 100、2.4G 给 10，效果就是"5G 优先、2.4G 兜底"。
-- 目标机需要 NetworkManager（`nmcli`）。Android / wpa 后端的机器改用 `n2wifi add` 逐条加。
+- 目标机需要 NetworkManager（`nmcli`）。Android / wpa 后端的机器改用 `p3aqtz add` 逐条加。
 
 ## 切坏了就失联？`join` 会自己回滚
 
@@ -318,7 +318,7 @@ sh sync_wifi.sh --from max1     # 换源机，默认 rn4x
 守卫自己一个 session（`setsid`），生效过程中 ssh 被掐断也不会把它带走。
 
 ```
-$ n2wifi join "SiteB" "password"
+$ p3aqtz join "SiteB" "password"
 [ok] added: SiteB  (1 -> 2 networks)
 [guard] safety net armed (pid 28411); was on: SiteA
         no uplink -> power-cycle the radio first, roll back only if that fails (timeout 60s, check=ip)
@@ -342,8 +342,8 @@ Connected : SiteA
 事后随时可以看它当时的判断：
 
 ```sh
-n2wifi guard          # 最后一条记录：phase / target / old / msg
-cat /run/n2wifi-guard.log
+p3aqtz guard          # 最后一条记录：phase / target / old / msg
+cat /run/p3aqtz-guard.log
 ```
 
 ### 什么算"失败"——默认只在真的会失联时才回滚
@@ -384,8 +384,8 @@ cat /run/n2wifi-guard.log
 ### 它救不了什么
 
 - **配置本身写坏了**（SSID/密码对，但格式坏了导致后端起不来）：回滚用的是同一套写入路径，
-  同样可能坏。这种用 `n2wifi revert` 退到 `.n2bak-*` 备份。
-- **你亲手把旧网络删了**（`n2wifi del` 之后才发现新的连不上）：没有"旧的"可回，守卫只会在日志里说清楚。
+  同样可能坏。这种用 `p3aqtz revert` 退到 `.n2bak-*` 备份。
+- **你亲手把旧网络删了**（`p3aqtz del` 之后才发现新的连不上）：没有"旧的"可回，守卫只会在日志里说清楚。
 - **整机重启 / 内核卡死**：那不是 WiFi 的问题。
 - **射频被彻底关掉**（`rfkill` hard block、驱动崩了、Wi-Fi 芯片没上电）：第 1 级的
   `radio off/on` 也开不回来，只能回滚配置干等 —— 这种要看 `dmesg`，不是配置能修的。
@@ -414,7 +414,7 @@ cat /run/n2wifi-guard.log
   device wifi list`——这种方式信号是百分比而不是 dBm，表格里就显示 `%`。
   `iw` 存在但内核拒绝扫描时，也会自动改用 `nmcli`。
 - **网卡**取 `/sys/class/net/*/wireless` 里的第一个，没有就问 `nmcli device status`
-  哪个是 `wifi`，再没有就 `wlan0`。可用 `N2WIFI_IFACE` 覆盖。
+  哪个是 `wifi`，再没有就 `wlan0`。可用 `P3AQTZ_IFACE` 覆盖。
 - **备份**是原文件旁边的一份副本 `<文件>.n2bak-<年月日-时分秒>`，同一秒内第二次写入
   会加 `-2`、`-3` 后缀。只保留最近 20 份，更旧的自动清理，脚本跑循环也塞不满磁盘。
 - **`add` 一律不激活**，见上表。
@@ -423,7 +423,7 @@ cat /run/n2wifi-guard.log
 
 1. **定位存储。** `/data/misc/wifi/WifiConfigStore.xml`（Android 7~10）或
    `/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml`（Android 11+）。
-   可用环境变量 `N2WIFI_XML=...` 强制指定。在 chroot 里通过 `/proc/1/root/...` 访问。
+   可用环境变量 `P3AQTZ_XML=...` 强制指定。在 chroot 里通过 `/proc/1/root/...` 访问。
 2. **克隆，而不是手写。** 新的 `<Network>` 块从最后一个已保存网络克隆，只改关键字段
    （`SSID`、`ConfigKey`、`PreSharedKey`、key-mgmt 字节、状态标志）。Android 的解析器会
    静默丢掉缺字段的块 —— 比如缺 `CreationTime` 的块，框架下一次重启就没了。克隆能保证
@@ -433,7 +433,7 @@ cat /run/n2wifi-guard.log
    权限 `0600`。自检不过就放弃，原文件一个字节都不动。
 4. **先备份。** 每次写入前都会复制成 `WifiConfigStore.xml.n2bak-<年月日-时分秒>`；
    同一秒内第二次写入会加 `-2`、`-3` 后缀，**备份永远不会互相覆盖**。
-5. **`apply` = 重启 `system_server`。** 框架只在启动时读这个存储，所以 `n2wifi` 杀掉
+5. **`apply` = 重启 `system_server`。** 框架只在启动时读这个存储，所以 `p3aqtz` 杀掉
    `system_server`；zygote 跟着退出，init 再拉起一个新的，新框架重新读配置。
    `netd` 和 `wpa_supplicant` 不重启，但框架重启时 `wlan0` 会抖一下 —— 走 WiFi 的 ssh
    通常会断 30~60 秒，然后自己连回来。
@@ -471,7 +471,7 @@ connection.autoconnect no`，再加 `wifi-sec.key-mgmt wpa-psk wifi-sec.psk <密
 - 如果是走 USB 的 `adb forward`：USB gadget 归 `system_server` 管，它会跟着消失。
   重新插拔线或 `adb reconnect`（手机一直在跑）。
 - 个别厂商 ROM 确实会把 `system_server` 的死亡当成崩溃而整机重启。实测机没有出现，
-  但这不归本工具控制 —— 如果你没法给手机断电重启，就用 `n2wifi add`（只写文件），
+  但这不归本工具控制 —— 如果你没法给手机断电重启，就用 `p3aqtz add`（只写文件），
   等你下次本来就要重启的时候自然生效。
 
 ## 故障排查
@@ -479,15 +479,15 @@ connection.autoconnect no`，再加 `wifi-sec.key-mgmt wpa-psk wifi-sec.psk <密
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `error: must run as root (uid 0)` | 不是 root | 进 chroot，或 `su -c` 运行 |
-| `error: cannot find the Wi-Fi config store` | Android ≤ 6，或 ROM 放别处 | `N2WIFI_XML=/data/.../WifiConfigStore.xml n2wifi list` |
+| `error: cannot find the Wi-Fi config store` | Android ≤ 6，或 ROM 放别处 | `P3AQTZ_XML=/data/.../WifiConfigStore.xml p3aqtz list` |
 | `error: iw not found` | 哪都没有 `iw` | chroot 里 `apt-get install -y iw`，或用 Android 的 `/system/bin/iw` |
 | `scan failed: ... wlan0` | WiFi 关着 / `wlan0` 没起来 | `svc wifi enable`，等 ~10 秒再扫 |
-| `no AP found` | WiFi 关着，或还没有扫描结果 | `svc wifi enable` 后重新 `n2wifi scan` |
+| `no AP found` | WiFi 关着，或还没有扫描结果 | `svc wifi enable` 后重新 `p3aqtz scan` |
 | `join` / `apply` 时 ssh 断了 | 框架重启时 `wlan0` 抖了一下 | 等 ~1 分钟重连，配置已经写进去了，手机没重启 |
 | USB 下 `join` / `apply` 后 adb 不见了 | USB gadget 归 `system_server` 管，它被重启了 | 重新插拔线或 `adb reconnect`，手机一直在跑 |
 | `join` 之后彻底联系不上 | SSID / 密码写错，或 AP 不在范围内 | 插 USB `adb forward tcp:8022 tcp:8022`，或用 USB 有线网卡 |
-| `add` 之后还是连老的网络 | `add` 只写文件 | `n2wifi apply` |
-| 重启后网络又没了 | 该 Android 版本的存储格式不同 | `n2wifi revert`，然后把 `WifiConfigStore.xml` 里的 `<Network>` 块发到 issue |
+| `add` 之后还是连老的网络 | `add` 只写文件 | `p3aqtz apply` |
+| 重启后网络又没了 | 该 Android 版本的存储格式不同 | `p3aqtz revert`，然后把 `WifiConfigStore.xml` 里的 `<Network>` 块发到 issue |
 | `WPA2 passphrase must be 8-63 characters` | 密码长度不合法 | — |
 
 ## 常见问题
@@ -498,7 +498,7 @@ connection.autoconnect no`，再加 `wifi-sec.key-mgmt wpa-psk wifi-sec.psk <密
 
 **不用 root 能用吗？** 不能。要写 `/data/misc/wifi`，还要重启 `system_server`。
 
-**能给脚本用吗？** `n2wifi ip` 只打印地址；退出码 `0` / `1` / `2`。
+**能给脚本用吗？** `p3aqtz ip` 只打印地址；退出码 `0` / `1` / `2`。
 
 **支持 WEP / 企业级（802.1X）吗？** WEP 不支持；支持 WPA2-PSK 和开放网络。
 企业级网络这个工具不处理。

@@ -6,21 +6,21 @@ watch whether the backend re-picks a saved network on its own.
 Run it detached (systemd-run), never over the ssh session that depends on
 the very radio being turned off:
 
-    systemd-run --unit=n2wifi-bounce-test --collect \
-        /usr/bin/python3 /tmp/bounce_live.py /tmp/n2wifi-dev
+    systemd-run --unit=p3aqtz-bounce-test --collect \
+        /usr/bin/python3 /tmp/bounce_live.py /tmp/p3aqtz-dev
 
-Result goes to /tmp/n2wifi-bounce-live.log (stdout is lost with the link).
+Result goes to /tmp/p3aqtz-bounce-live.log (stdout is lost with the link).
 """
 import importlib.machinery
 import importlib.util
 import sys
 import time
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/n2wifi"
-OUT = "/tmp/n2wifi-bounce-live.log"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/p3aqtz"
+OUT = "/tmp/p3aqtz-bounce-live.log"
 
-ldr = importlib.machinery.SourceFileLoader("n2wifi", SRC)
-spec = importlib.util.spec_from_loader("n2wifi", ldr)
+ldr = importlib.machinery.SourceFileLoader("p3aqtz", SRC)
+spec = importlib.util.spec_from_loader("p3aqtz", ldr)
 m = importlib.util.module_from_spec(spec)
 ldr.exec_module(m)
 

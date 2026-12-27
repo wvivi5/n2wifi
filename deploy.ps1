@@ -1,5 +1,5 @@
 <#
-  deploy.ps1 -- copy n2wifi to one or many hosts (Android phones or Linux boxes)
+  deploy.ps1 -- copy p3aqtz to one or many hosts (Android phones or Linux boxes)
                 over ssh.
 
     .\deploy.ps1 -Serial 4bbc97a9                     # over USB (adb forward)
@@ -19,13 +19,13 @@ param(
     [int]$Port = 8022,
     [string]$User = 'root',
     [string]$Key,
-    [string]$Dest = '/usr/local/bin/n2wifi',
+    [string]$Dest = '/usr/local/bin/p3aqtz',
     [string]$Adb
 )
 
 $ErrorActionPreference = 'Continue'
 
-$Src = Join-Path $PSScriptRoot 'n2wifi'
+$Src = Join-Path $PSScriptRoot 'p3aqtz'
 if (-not (Test-Path $Src)) { throw "missing $Src" }
 if (-not (Get-Command scp -ErrorAction SilentlyContinue)) {
     throw "scp.exe not found -- install the OpenSSH client (Settings > Apps > Optional features)"

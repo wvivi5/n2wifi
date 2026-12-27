@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Offline exercise of n2wifi's join guard -- no network is touched.
+"""Offline exercise of p3aqtz's join guard -- no network is touched.
 
-Loads the real n2wifi source, then swaps link_state()/run()/time for fakes so
+Loads the real p3aqtz source, then swaps link_state()/run()/time for fakes so
 every branch of guard_run() -- including the real do_rollback() nmcli
 sequence -- runs deterministically and instantly.
 
@@ -15,15 +15,15 @@ import json
 import os
 import sys
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/n2wifi"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/p3aqtz"
 
-ldr = importlib.machinery.SourceFileLoader("n2wifi", SRC)
-spec = importlib.util.spec_from_loader("n2wifi", ldr)
+ldr = importlib.machinery.SourceFileLoader("p3aqtz", SRC)
+spec = importlib.util.spec_from_loader("p3aqtz", ldr)
 m = importlib.util.module_from_spec(spec)
 ldr.exec_module(m)
 
-STATE = "/tmp/n2wifi-test-guard.json"
-LOG = "/tmp/n2wifi-test-guard.log"
+STATE = "/tmp/p3aqtz-test-guard.json"
+LOG = "/tmp/p3aqtz-test-guard.log"
 
 fails = []
 
@@ -124,7 +124,7 @@ def run_case(name, timeline, cfg_extra=None, expect_phase=None, expect_rc=None,
 m.time.time = CLOCK.time
 m.time.sleep = CLOCK.sleep
 
-print("n2wifi guard -- offline branch tests (source: %s)" % SRC)
+print("p3aqtz guard -- offline branch tests (source: %s)" % SRC)
 print("version:", m.VERSION)
 print("")
 
@@ -209,7 +209,7 @@ check("L: bounced first, rolled back after",
       "got %s" % lc_nm)
 
 # I. android/wpa path: snapshot restore instead of nmcli
-snap = "/tmp/n2wifi-test.conf.n2snap-prejoin"
+snap = "/tmp/p3aqtz-test.conf.n2snap-prejoin"
 with open(snap, "w") as f:
     f.write("network={\n  ssid=\"OldNet\"\n}\n")
 m.restore_snapshot = lambda path: path == snap

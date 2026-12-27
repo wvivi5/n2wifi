@@ -1,8 +1,8 @@
 #!/bin/sh
-# p3aqtz -- open the n2wifi interactive menu on the Note 2 (Aji) over SSH.
+# p3aqtz -- open the p3aqtz interactive menu on the Note 2 (Aji) over SSH.
 #
 #   p3aqtz             -> interactive Wi-Fi menu (Up/Down, Enter, Esc, L = zh/en)
-#   p3aqtz status ...  -> run any n2wifi subcommand remotely
+#   p3aqtz status ...  -> run any p3aqtz subcommand remotely
 #
 # Tries the LAN address first (192.168.1.100:8022) and falls back to the
 # frp tunnel (frp.example.com:11221) when the phone is not on this network.

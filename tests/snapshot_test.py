@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Real file I/O test for snapshot_config()/restore_snapshot().
 
-No network, no system files: N2WIFI_CONF / N2WIFI_XML point at temp copies,
+No network, no system files: P3AQTZ_CONF / P3AQTZ_XML point at temp copies,
 so the rollback restore path (android + wpa) is exercised for real.
 """
 import importlib.machinery
@@ -11,8 +11,8 @@ import os
 import stat
 import sys
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/n2wifi-dev"
-TMP = "/tmp/n2wifi-snaptest"
+SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/local/bin/p3aqtz-dev"
+TMP = "/tmp/p3aqtz-snaptest"
 os.makedirs(TMP, exist_ok=True)
 
 fails = []
@@ -25,12 +25,12 @@ def check(name, cond, detail=""):
 
 
 def load(backend, env):
-    for k in ("N2WIFI_BACKEND", "N2WIFI_CONF", "N2WIFI_XML"):
+    for k in ("P3AQTZ_BACKEND", "P3AQTZ_CONF", "P3AQTZ_XML"):
         os.environ.pop(k, None)
-    os.environ["N2WIFI_BACKEND"] = backend
+    os.environ["P3AQTZ_BACKEND"] = backend
     os.environ.update(env)
-    ldr = importlib.machinery.SourceFileLoader("n2wifi_" + backend, SRC)
-    spec = importlib.util.spec_from_loader("n2wifi_" + backend, ldr)
+    ldr = importlib.machinery.SourceFileLoader("p3aqtz_" + backend, SRC)
+    spec = importlib.util.spec_from_loader("p3aqtz_" + backend, ldr)
     mod = importlib.util.module_from_spec(spec)
     ldr.exec_module(mod)
     return mod
@@ -46,7 +46,7 @@ def write(path, body):
 conf = os.path.join(TMP, "wpa_supplicant.conf")
 ORIG = 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n  ssid="OldNet"\n  psk="oldpass1"\n}\n'
 write(conf, ORIG)
-m = load("wpa", {"N2WIFI_CONF": conf})
+m = load("wpa", {"P3AQTZ_CONF": conf})
 m.IFACE = "wlan0"
 
 print("wpa backend (%s)" % conf)
@@ -79,7 +79,7 @@ XORIG = ('<?xml version="1.0" encoding="utf-8"?>\n<WifiConfigStoreData>\n'
          '<NetworkList>\n<Network>\n<string name="SSID">&quot;OldNet&quot;</string>\n'
          '</Network>\n</NetworkList>\n</WifiConfigStoreData>\n')
 write(xml, XORIG)
-a = load("android", {"N2WIFI_XML": xml})
+a = load("android", {"P3AQTZ_XML": xml})
 a.IFACE = "wlan0"
 a.UID = os.getuid()
 a.GID = os.getgid()
